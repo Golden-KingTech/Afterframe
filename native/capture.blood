@@ -11,6 +11,7 @@ fn command(a:Studio) -> str needs { Win } {
     let enc=codec(a.encoder)
     let s="-y -stats_period 1 -progress Replay/progress.txt -thread_queue_size 512 -f gdigrab -framerate $rate -draw_mouse ${a.pointer}"
     if a.monitor==0 { s.push(" -offset_x 0 -offset_y 0 -video_size ${Win.size(0)}x${Win.size(1)}") }
+    if a.monitor==2 { s.push(screen(a.hwnd)) }
     s.push(" -i desktop")
     let mic=input(a.mic)
     let pc=if a.stereo!=a.mic { input(a.stereo) } else { "" }
@@ -46,6 +47,7 @@ fn begin(mut a:Studio) needs { Win } {
     a.measured=0
     a.origin=Win.tick()
     a.frameTick=a.origin
+    a.source=if Win.findGame(0,z("Roblox").view_of())!=0 {1} else {0}
     a.worker=spawn(command(a))
     a.note=if a.worker==0 { "Could not start ffmpeg.exe" } else { "Replay on   /   Desktop capture is active" }
 }
@@ -129,6 +131,7 @@ fn poll(mut a:Studio,now:u64) needs { Win } {
                 a.selection=a.last
                 a.fav=0
                 put("clips",a.last)
+                organize(a)
                 put("duration-${a.last}",a.secondsSaved)
             }
             a.note="Saved ${a.destination}"

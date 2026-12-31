@@ -19,6 +19,7 @@ fn run() needs { Win } {
     let _=Win.send(h,128,1,ico)
     let view=View {dc:0,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
     let a=load()
+    a.hwnd=h
     let tray=notify(h,ico,0,"Standby")
     let flag:i32=0
     let start=Win.tick()
@@ -63,6 +64,10 @@ fn run() needs { Win } {
         let globalX=pt.x
         let globalY=pt.y
         let _=Win.client(h,mut pt)
+        if a.zoom==1 {
+            pt.x=pt.x*840/a.width
+            pt.y=pt.y*636/a.height
+        }
         if t>=a.lastCheck+200 {
             a.lastCheck=t
             poll(mut a,t)
@@ -102,6 +107,24 @@ fn run() needs { Win } {
                 if a.saving!=0 { a.note="Please wait for the export to finish." }
                 else if a.start<0 || confirm(h,"Discard this unfinished recording and close?") { break }
             } else if hit==250 { let _=Win.show(h,6) }
+            else if hit==252 {
+                let m=Monitor {}
+                if a.zoom==0 && Win.infoFor(Win.display(h,2),mut m)!=0 {
+                    let rect=Rect {}
+                    let _=Win.pos(h,mut rect)
+                    a.beforeX=rect.x
+                    a.beforeY=rect.y
+                    a.width=m.c-m.a
+                    a.height=m.d-m.b
+                    a.zoom=1
+                    let _=Win.mask(h,0,0)
+                    let _=Win.moveWin(h,m.a,m.b,a.width,a.height,1)
+                } else if a.zoom==1 {
+                    a.zoom=0
+                    let _=Win.moveWin(h,a.beforeX,a.beforeY,840,636,1)
+                    let _=Win.mask(h,Win.rounded(0,0,841,637,38,38),1)
+                }
+            }
             else if hit>=200 && hit<=206 {
                 if a.waiting>=0 { bindKey(mut a,0) }
                 a.from=a.page
@@ -110,7 +133,7 @@ fn run() needs { Win } {
             } else if hit>=0 {
                 if a.waiting>=0 { bindKey(mut a,0) }
                 change(mut a,hit,h)
-            } else if pt.y<71 && pt.y>=0 && pt.x>=0 && pt.x<730 {
+            } else if a.zoom==0 && pt.y<71 && pt.y>=0 && pt.x>=0 && pt.x<730 {
                 dragging=true
                 dx=pt.x
                 dy=pt.y

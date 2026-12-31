@@ -95,7 +95,7 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
             put("encoder",a.encoder) },
         25=>{ a.pointer=1-a.pointer
             put("pointer",a.pointer) },
-        26=>{ a.monitor=1-a.monitor
+        26=>{ a.monitor=(a.monitor+1)%3
             put("monitor",a.monitor) },
         27=>{ a.mic=(a.mic+1)%(Win.audioCount().to_i32()+1)
             put("mic",a.mic) },
@@ -112,6 +112,9 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
             put("theme",a.theme) },
         54=>{ a.ram=1-a.ram
             put("ram",a.ram) },
+        55=>startup(mut a,h),
+        56=>{ a.group=1-a.group
+            put("group",a.group) },
         50=>{ a.stretch=1-a.stretch
             put("stretch",a.stretch) },
         51=>{ a.tracks=1-a.tracks
@@ -124,6 +127,7 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
         49=>{ if a.selection>0 && a.saving==0 && has(clip(a.selection)) && confirm(h,"Permanently delete this clip?") {
             if Win.remove(z(clip(a.selection)).view_of())!=0 { a.note="Clip deleted"
                 put("star${a.selection}",0)
+                ungroup(a.selection)
                 a.fav=0
                 selectClip(mut a,a.selection-1)
             }

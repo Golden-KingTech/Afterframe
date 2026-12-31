@@ -65,7 +65,10 @@ fn display(h:u64,base:View,w:i32,height:i32,a:Studio,mouse:Point,t:u64,age:u64,s
     let _=Win.pick(mem,Win.stock(8))
     let v=View {dc:mem,x:mouse.x,y:mouse.y,hue:tone(a.theme),..base}
     if small { overlay(v,a,t) } else if age<11050 { intro(v,age) } else { home(mut v,a,t) }
-    let _=Win.copy(dc,0,0,w,height,mem,0,0,13369376)
+    if !small && a.zoom==1 {
+        let _=Win.stretchMode(dc,4)
+        let _=Win.stretchCopy(dc,0,0,a.width,a.height,mem,0,0,w,height,13369376)
+    } else { let _=Win.copy(dc,0,0,w,height,mem,0,0,13369376) }
     let _=Win.pick(mem,old)
     let _=Win.dispose(b)
     let _=Win.freeDC(mem)

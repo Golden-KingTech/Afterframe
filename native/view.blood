@@ -89,7 +89,8 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     label(v.dc,122,489,a.ping,v.normal,0xffffff)
     button(mut v,2,16,551,174,50,if a.worker==0 { "Turn on replay" } else { "Turn off replay" },true)
     label(v.dc,227,24,name(a.page),v.large,0xffffff)
-    button(mut v,250,738,16,39,34,"_",false)
+    button(mut v,252,738,16,39,34,if a.zoom==1 { "-" } else { "+" },false)
+    button(mut v,250,693,16,39,34,"_",false)
     button(mut v,251,783,16,39,34,"X",false)
     paint(v.dc,533,30,9,9,5,if a.start>=0 { 0x7770ff } else { v.hue })
     label(v.dc,552,25,status(a),v.normal,0xf8ede0)
@@ -108,7 +109,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
             row(mut v,23,3,"Video bitrate","${bitrate(a.quality)} Mbps")
             row(mut v,24,4,"Encoder",codec(a.encoder))
             row(mut v,25,5,"Capture cursor",option(a.pointer))
-            row(mut v,26,6,"Display",if a.monitor==0 { "Primary" } else { "Entire desktop" })
+            row(mut v,26,6,"Display",match a.monitor {0=>"Primary",1=>"Entire desktop",_=>"Screen with Afterframe"})
         },
         1=>{
             label(v.dc,245,143,if a.selection==0 { "Your clips will appear here" } else { "Afterframe-${a.selection}.mp4" },v.bold,0xffffff)
@@ -161,8 +162,8 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
             row(mut v,54,2,"Replay buffer",if a.ram==1 { "RAM cache + disk" } else { "Disk" })
             row(mut v,50,3,"Stretch to 16:9",option(a.stretch))
             row(mut v,53,4,"Auto replay in Roblox",option(a.autoGame))
-            info(v,405,"RAM mode caches up to 256 MiB. New segments are written to disk.")
-            info(v,434,"Use the minus button to keep capture running in the background.")
+            row(mut v,55,5,"Start with Windows",option(a.boot))
+            row(mut v,56,6,"Group by Roblox / Desktop",option(a.group))
         },
         _=>{
             info(v,146,"01    Install FFmpeg next to Afterframe.exe with Get-FFmpeg.cmd.")

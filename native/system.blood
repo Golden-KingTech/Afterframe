@@ -1,0 +1,50 @@
+namespace afterframe
+fn screen(h:u64) -> str needs { Win } {
+    let m=Monitor {}
+    if Win.infoFor(Win.display(h,2),mut m)==0 { return "" }
+    " -offset_x ${m.x} -offset_y ${m.y} -video_size ${m.right-m.x}x${m.bottom-m.y}"
+}
+fn startup(mut a:Studio,h:u64) needs { Win } {
+    let path=z("Software\\Microsoft\\Windows\\CurrentVersion\\Run")
+    let key=z("AfterframeBlood")
+    let user:u64=18446744071562067969
+    if a.boot==0 {
+        if !confirm(h,"Open Afterframe at Windows sign-in for this user?") { return }
+        let buf=std.bytes.Bytes.zeroed(32768)
+        let n=Win.path(0,mut buf.slice_mut(0,32768),32768).to_u64()
+        if n==0 || n>=32768 { return }
+        let file=std.text.from_utf8_lossy(buf.view_of()[0..n])
+        let arg=z("\"$file\"")
+        if Win.regSet(user,path.view_of(),key.view_of(),1,arg.view_of(),arg.len().to_u32())!=0 {
+            a.note="Could not update Windows startup"
+            return
+        }
+        a.boot=1
+    } else {
+        let code=Win.regDel(user,path.view_of(),key.view_of())
+        if code!=0 && code!=2 { a.note="Could not disable startup"
+            return }
+        a.boot=0
+    }
+    put("boot",a.boot)
+    a.note="Windows startup: ${option(a.boot)}"
+}
+fn organize(a:Studio) needs { Win } {
+    if a.group!=0 {
+        let category=if a.source==1 { "Roblox" } else { "Desktop" }
+        let folder="Clips\\$category"
+        let _=Win.folder(z(folder).view_of(),0)
+        let alias="$folder\\Afterframe-${a.last}.mp4"
+        if Win.link(z(alias).view_of(),z(clip(a.last)).view_of(),0)!=0 {
+            put("group-${a.last}",1+a.source)
+        }
+    }
+}
+fn ungroup(i:i32) needs { Win } {
+    let code=get("group-$i",0,2)
+    let category=if code==2 { "Roblox" } else { "Desktop" }
+    if code>0 {
+        let _=Win.remove(z("Clips\\$category\\Afterframe-$i.mp4").view_of())
+        put("group-$i",0)
+    }
+}

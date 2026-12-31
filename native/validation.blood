@@ -80,3 +80,29 @@ test "render all settings pages and splash off screen" {
         }
     }
 }
+test "capture runner desktop into a disposable replay with live frame statistics" {
+    provide { Win } {
+        if has("film.flag") {
+            let _=Win.folder(z("Replay").view_of(),0)
+            let _=Win.folder(z("Clips").view_of(),0)
+            let a=Studio {slots:pool(),keys:[]}
+            begin(mut a)
+            assert a.worker!=0
+            for i in 0..28 {
+                Win.sleep(250)
+                poll(mut a,Win.tick())
+            }
+            let frames=a.previous
+            let full=a.current
+            if a.worker!=0 && full>0 {
+                exportClip(mut a,0)
+                if a.saving!=0 { let _=Win.pauseProc(a.saving,30000)
+                    poll(mut a,Win.tick()) }
+            }
+            finish(mut a)
+            assert full>0
+            assert frames>0
+            assert a.last>0
+        }
+    }
+}
