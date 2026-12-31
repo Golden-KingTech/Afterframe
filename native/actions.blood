@@ -1,0 +1,150 @@
+namespace afterframe
+fn action(mut a:Studio,i:i32,hwnd:u64) needs { Win } {
+    if i==0 || i==11 || i==12 {
+        if a.worker==0 { a.note="Enable replay before saving"
+            return }
+        let length=match i {11=>15,12=>30,_=>seconds(a.length)}
+        exportClip(mut a,a.current-length)
+    } else if i==1 {
+        if a.start>=0 {
+            if a.saving!=0 { a.note="Wait for export to finish first"
+                return }
+            exportClip(mut a,a.start)
+            if a.saving!=0 { a.start= -1 }
+        } else {
+            if a.worker==0 { begin(mut a) }
+            if a.worker!=0 { a.start=a.current
+                a.note="Recording desktop   /   Press again to finish" }
+        }
+    } else if i==2 {
+        if a.start>=0 { a.note="Finish recording first"
+            return }
+        if a.worker!=0 { finish(mut a) } else { begin(mut a) }
+    } else if i==3 { convertClip(mut a,1) }
+    else if i==4 {
+        if a.start>=0 || a.saving!=0 { a.note="Finish recording or export before switching mic"
+            return }
+        if Win.audioCount()==0 { a.note="No audio input available"
+            return }
+        if a.mic==0 { a.mic=a.previousMic } else { a.previousMic=a.mic
+            a.mic=0 }
+        put("mic",a.mic)
+        if a.worker!=0 { finish(mut a)
+            begin(mut a) }
+        a.note="Mic: ${audioName(a.mic)}    /    Replay buffer reset"
+    } else if i==5 { a.hud=1-a.hud
+        put("hud",a.hud) }
+    else if i==6 { a.corner=(a.corner+1)%4
+        a.hud=1
+        put("corner",a.corner)
+        put("hud",1) }
+    else if i==7 { a.full=1-a.full
+        a.hud=1
+        put("full",a.full)
+        put("hud",1) }
+    else if i==8 { shell("Clips") }
+    else if i==9 {
+        let _=Win.show(hwnd,9)
+        let _=Win.focus(hwnd)
+    } else if i==10 {
+        if a.worker==0 { a.note="Start capture to mark a moment"
+            return }
+        a.count+=1
+        a.mark=Win.tick()
+        let n=a.current
+        let id=a.session
+        put("marker-$id-${a.count}",n)
+        a.note="Highlight #${a.count}   /   $n s into session"
+        if a.saving==0 && n>a.oldest { exportClip(mut a,n-15) }
+    } else if i==13 && a.saving==0 {
+        let stamp=Win.tick()
+        a.destination="Clips\\Still-$stamp.png"
+        a.exportKind=4
+        a.saving=spawn("-n -f gdigrab -draw_mouse 0 -i desktop -frames:v 1 -update 1 ${a.destination}")
+        a.note=if a.saving==0 { "FFmpeg unavailable" } else { "Saving screenshot..." }
+    }
+}
+fn selectClip(mut a:Studio,n:i32) needs { Win } {
+    if n>=1 && n<=a.last { a.selection=n
+        a.fav=get("star$n",0,1) }
+}
+fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
+    if id<14 { action(mut a,id,h)
+        return }
+    if id>=100 && id<114 {
+        a.waiting=id-100
+        for i in 0..14 { let _=Win.unhot(0,100+i.to_i32()) }
+        a.note="Press a key combination or Esc to cancel"
+        return
+    }
+    if id>=20 && id<=29 && a.worker!=0 {
+        a.note="Turn off replay before changing capture settings"
+        return
+    }
+    match id {
+        20=>{ a.length=(a.length+1)%6
+            put("length",a.length) },
+        21=>{ a.rate=(a.rate+1)%4
+            put("rate",a.rate) },
+        22=>{ a.limit=(a.limit+1)%4
+            put("limit",a.limit) },
+        23=>{ a.quality=(a.quality+1)%6
+            put("quality",a.quality) },
+        24=>{ a.encoder=(a.encoder+1)%7
+            put("encoder",a.encoder) },
+        25=>{ a.pointer=1-a.pointer
+            put("pointer",a.pointer) },
+        26=>{ a.monitor=1-a.monitor
+            put("monitor",a.monitor) },
+        27=>{ a.mic=(a.mic+1)%(Win.audioCount().to_i32()+1)
+            put("mic",a.mic) },
+        28=>{ a.stereo=(a.stereo+1)%(Win.audioCount().to_i32()+1)
+            put("stereo",a.stereo) },
+        29=>{ a.volume=(a.volume+1)%9
+            put("volume",a.volume) },
+        30=>{ a.latency=1-a.latency
+            a.ping=if a.latency==0 { "Off" } else { "..." }
+            put("ping",a.latency) },
+        31=>{ a.intro=1-a.intro
+            put("intro",a.intro) },
+        32=>{ a.theme=(a.theme+1)%3
+            put("theme",a.theme) },
+        40=>selectClip(mut a,a.selection-1),
+        41=>selectClip(mut a,a.selection+1),
+        42=>{ if a.selection>0 {
+            a.fav=1-a.fav
+            put("star${a.selection}",a.fav)
+        } },
+        43=>{ if has(clip(a.selection)) { shell(clip(a.selection)) } },
+        44=>convertClip(mut a,2),
+        45=>convertClip(mut a,3),
+        46=>{ let i=a.selection-1
+            while i>0 && get("star$i",0,1)==0 { i-=1 }
+            if i==0 { a.note="No earlier favorites" } else { selectClip(mut a,i) }
+        },
+        47=>selectClip(mut a,a.last),
+        _=>{}
+    }
+}
+fn bindKey(mut a:Studio,k:i32) needs { Win } {
+    let i=a.waiting
+    if i<0 { return }
+    if k!=0 {
+        for idx in 0..14 {
+            if idx.to_i32()!=i && a.keys[idx]==k {
+                a.note="Already assigned to ${title(idx.to_i32())}"
+                return
+            }
+        }
+        if !register(i,k) { a.note="Shortcut unavailable. Try another."
+            return }
+        let _=Win.unhot(0,i+100)
+        a.keys[i.to_u64()]=k
+        put("key$i",k)
+    }
+    a.waiting= -1
+    a.note=if k==0 { "Cancelled" } else { "Saved ${chord(k)}" }
+    for idx in 0..14 {
+        if !register(idx.to_i32(),a.keys[idx]) { a.note="Shortcut in use: ${title(idx.to_i32())}" }
+    }
+}
