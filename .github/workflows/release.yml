@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [afterframe-ui, main]
+    paths-ignore: [README.md, ".github/workflows/policy.yml"]
 permissions:
   contents: read
 jobs:

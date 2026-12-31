@@ -1,0 +1,29 @@
+name: Blood shortcut policy
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, afterframe-ui]
+    paths: ["policy/**", ".github/workflows/policy.yml"]
+permissions:
+  contents: read
+jobs:
+  blood-policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test Blood policy and compare with the table embedded in Afterframe
+        working-directory: policy
+        run: |
+          set -euo pipefail
+          pkg="$RUNNER_TEMP/blood.tar.gz"
+          curl -fsSL --retry 2 https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-linux-x86_64.tar.gz -o "$pkg"
+          echo "e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94  $pkg" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/compiler"
+          tar -xzf "$pkg" -C "$RUNNER_TEMP/compiler"
+          compiler=$(find "$RUNNER_TEMP/compiler" -type f -name blood -print -quit)
+          "$compiler" test
+          "$compiler" run > "$RUNNER_TEMP/defaults.in"
+          diff -u defaults.in "$RUNNER_TEMP/defaults.in"

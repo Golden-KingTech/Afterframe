@@ -29,7 +29,7 @@ The overlay starts hidden. Moving or changing the layout also opens it. Position
 
 ## Windows checks
 
-Check title bar dragging, resize, minimize, maximize, restore and close. Switch tabs and tray items rapidly. Test all four overlay corners and click through to the game. Save a new shortcut, restart and verify the new combination. Test a duplicate and cancel it. Record a short clip and check the saved file, audio and overlay visibility. The archive was checked structurally but has not been compiled or tested on Windows.
+Check title bar dragging, resize, minimize, maximize, restore and close. Switch tabs and tray items rapidly. Test all four overlay corners and click through to the game. Save a new shortcut, restart and verify the new combination. Test a duplicate and cancel it. Record a short clip and check the saved file, audio and overlay visibility. Check the Actions tab for current build and test results. Interactive recording checks require a Windows desktop.
 
 ## Windows build on GitHub
 
@@ -37,4 +37,4 @@ Select Actions. Open the Afterframe Windows run and download Afterframe-Windows-
 
 ## Blood component
 
-The shortcut policy is in policy/main.blood. To regenerate it with the experimental Blood toolchain installed, run ./policy/Generate.ps1 in PowerShell, then build as usual. The script tests the policy, checks the ten pairs and writes defaults.in. Rust includes that table at compile time. A manually prepared fallback table is included so a regular build needs no Blood compiler. The Windows capture engine, UI and overlay are Rust. The Blood source has not been compiled here.
+The shortcut policy is in policy/main.blood. To regenerate it with the experimental Blood toolchain installed, run ./policy/Generate.ps1 in PowerShell, then build as usual. The script tests the policy, checks the ten pairs and writes defaults.in. Rust includes that table at compile time. A manually prepared fallback table is included so a regular build needs no Blood compiler. The Windows capture engine, UI and overlay are Rust. The Blood shortcut policy workflow tests the generator on Linux and compares the result to the checked-in table.
