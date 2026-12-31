@@ -174,6 +174,8 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
             info(v,341,"06    Switch off replay before changing the video or audio inputs.")
             info(v,380,"07    If capture fails, try libx264, 720p, 30 fps and both inputs off.")
             info(v,419,"08    Keep private windows off the recorded display.")
+            button(mut v,57,241,453,263,42,"Apply low-load preset",true)
+            button(mut v,8,515,453,253,42,"Open saved clips",false)
         }
     }
     button(mut v,0,225,537,179,44,"Save replay",true)

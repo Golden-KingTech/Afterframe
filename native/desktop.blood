@@ -162,6 +162,7 @@ fn run() needs { Win } {
     let _=Win.dispose(view.small)
     let _=Win.dispose(view.large)
     let _=Win.dispose(view.bold)
+    if a.job!=0 { let _=Win.close(a.job) }
     let _=Win.close(lock)
 }
 pub fn main() { provide { Win } { run() } }

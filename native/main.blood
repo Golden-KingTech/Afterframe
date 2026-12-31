@@ -31,11 +31,34 @@ fn window(w:i32,h:i32,extra:u32) -> u64 needs { Win } {
     let _=Win.alpha(hwnd,0,233,2)
     hwnd
 }
-fn spawn(cmd:str) -> u64 needs { Win } {
+fn spawn(cmd:str) -> u64 needs { Win } { startWorker(cmd,0) }
+fn captureJob() -> u64 needs { Win } {
+    let job=Win.newJob(0,0)
+    if job==0 { return 0 }
+    // JOBOBJECT_EXTENDED_LIMIT_INFORMATION (Win64). Kill the capture child on parent exit.
+    let config=std.bytes.Bytes.zeroed(16)
+    little(mut config,8192)
+    config.resize(144,0)
+    if Win.jobLimits(job,9,config.view_of(),144)==0 {
+        let _=Win.close(job)
+        return 0
+    }
+    job
+}
+fn startWorker(cmd:str,job:u64) -> u64 needs { Win } {
     let line = z("ffmpeg.exe -nostdin -hide_banner -loglevel error $cmd")
     let si=Start {}
     let pi=Proc {}
-    if Win.launch(z(".\\ffmpeg.exe").view_of(),mut line.view_of_mut(),0,0,0,134217728,0,0,mut si,mut pi) == 0 { return 0 }
+    let flags:u32=if job!=0 {134217732} else {134217728}
+    if Win.launch(z(".\\ffmpeg.exe").view_of(),mut line.view_of_mut(),0,0,0,flags,0,0,mut si,mut pi) == 0 { return 0 }
+    if job!=0 {
+        if Win.joinJob(job,pi.process)==0 || Win.resume(pi.thread)==4294967295 {
+            let _=Win.endProc(pi.process,1)
+            let _=Win.close(pi.thread)
+            let _=Win.close(pi.process)
+            return 0
+        }
+    }
     let _=Win.close(pi.thread)
     pi.process
 }

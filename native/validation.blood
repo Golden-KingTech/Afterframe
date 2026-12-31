@@ -38,7 +38,18 @@ fn render(mut a:Studio,i:i32) needs { Win } {
     let ico=Win.icon(0,z("Afterframe.ico").view_of(),1,128,128,16)
     let v=View {dc:mem,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
     a.page=i
-    if i==7 { intro(v,6200) }
+    if i==8 {
+        backdrop(v)
+        label(v.dc,44,49,"Overlay layouts",v.large,0xffffff)
+        label(v.dc,44,111,"FULL",v.small,v.hue)
+        label(v.dc,446,111,"COMPACT",v.small,v.hue)
+        let _=Win.origin(mem,40,142,0)
+        overlay(v,a,0)
+        a.full=0
+        let _=Win.origin(mem,446,142,0)
+        overlay(v,a,0)
+        let _=Win.origin(mem,0,0,0)
+    } else if i==7 { intro(v,6200) }
     else if i>=100 {
         let time=(i-100).to_u64()*1000/24
         if time<11050 { intro(v,time) } else {
@@ -74,7 +85,7 @@ test "render all settings pages and splash off screen" {
         let keys:Vec<i32> = []
         for i in 0..14 { keys.push(initial(i.to_i32())) }
         let a=Studio {slots:pool(),keys}
-        for i in 0..8 { render(mut a,i.to_i32()) }
+        for i in 0..9 { render(mut a,i.to_i32()) }
         if has("film.flag") {
             for i in 100..424 { render(mut a,i.to_i32()) }
         }
@@ -111,5 +122,16 @@ test "capture runner desktop into a disposable replay with live frame statistics
             let _=Win.close(verify)
             assert code==0
         }
+    }
+}
+test "all capture rates honor the preset and encoder" {
+    provide { Win } {
+        let a=Studio {slots:pool(),keys:[],monitor:1,rate:4,limit:4,encoder:1,stretch:1}
+        let text=command(a)
+        assert text.contains("3840:2160")
+        assert text.contains("-framerate 144")
+        assert text.contains("h264_nvenc")
+        assert !text.contains("dshow")
+        assert seconds(7)==1200
     }
 }

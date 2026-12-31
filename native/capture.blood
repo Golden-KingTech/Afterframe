@@ -48,7 +48,10 @@ fn begin(mut a:Studio) needs { Win } {
     a.origin=Win.tick()
     a.frameTick=a.origin
     a.source=if Win.findGame(0,z("Roblox").view_of())!=0 {1} else {0}
-    a.worker=spawn(command(a))
+    if a.job==0 { a.job=captureJob() }
+    if a.job==0 { a.note="Cannot bind the encoder to the app process"
+        return }
+    a.worker=startWorker(command(a),a.job)
     a.note=if a.worker==0 { "Could not start ffmpeg.exe" } else { "Replay on   /   Desktop capture is active" }
 }
 fn trim(mut a:Studio,stop:i32) needs { Win } {

@@ -43,7 +43,7 @@ jobs:
         if: success()
         run: |
           mkdir previews
-          0..7 | ForEach-Object {
+          0..8 | ForEach-Object {
             .\ffmpeg.exe -loglevel error -f rawvideo -pix_fmt bgra -s 840x636 -i "preview-$_.bgra" -vf format=rgb24 -frames:v 1 "previews/Afterframe-$_.png"
           }
           if (Test-Path preview-423.bgra) {

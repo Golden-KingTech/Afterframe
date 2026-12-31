@@ -115,6 +115,24 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
             put("theme",a.theme) },
         54=>{ a.ram=1-a.ram
             put("ram",a.ram) },
+        57=>{
+            if a.worker!=0 { a.note="Turn off replay first" }
+            else if confirm(h,"Set 720p, 30 fps, 4 Mbps, 30s replay, CPU H.264 and disk buffering?") {
+                a.rate=0
+                a.quality=0
+                a.encoder=0
+                a.limit=1
+                a.length=1
+                a.ram=0
+                put("rate",0)
+                put("quality",0)
+                put("encoder",0)
+                put("limit",1)
+                put("length",1)
+                put("ram",0)
+                a.note="Low-load preset applied"
+            }
+        },
         55=>startup(mut a,h),
         56=>{ a.group=1-a.group
             put("group",a.group) },

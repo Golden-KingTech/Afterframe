@@ -1,6 +1,6 @@
 namespace afterframe
 struct Studio {
-    saved:u64=0, zoom:i32=0, width:i32=840, height:i32=636, beforeX:i32=0, beforeY:i32=0, boot:i32=0, hwnd:u64=0, stretch:i32=0, tracks:i32=0, mix:i32=4, group:i32=0, autoGame:i32=0, managed:i32=0,
+    job:u64=0, saved:u64=0, zoom:i32=0, width:i32=840, height:i32=636, beforeX:i32=0, beforeY:i32=0, boot:i32=0, hwnd:u64=0, stretch:i32=0, tracks:i32=0, mix:i32=4, group:i32=0, autoGame:i32=0, managed:i32=0,
     checkGame:u64=0, source:i32=0, started:i32=0, tray:i32=0,
     ram:i32=0, cached:u64=0, slots:Vec<Chunk>, secondsSaved:i32=0, keys: Vec<i32>, page:i32=0, corner:i32=0, full:i32=1, hud:i32=1, waiting:i32= -1,
     selection:i32=0, last:i32=0, rate:i32=0, quality:i32=1, length:i32=2, limit:i32=1, encoder:i32=0,
