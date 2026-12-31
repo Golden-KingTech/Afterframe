@@ -26,16 +26,20 @@ jobs:
           $compiler=(Get-ChildItem "$env:RUNNER_TEMP/compiler" -Recurse -Filter blood.exe | Select-Object -First 1).FullName
           & $compiler --version
           "COMPILER=$compiler" >> $env:GITHUB_ENV
+      - name: Prepare verified encoder for integration tests
+        run: |
+          .\Get-FFmpeg.cmd
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\ffmpeg.exe -version
       - name: Build
         run: |
           & $env:COMPILER check --all-errors
           & $env:COMPILER build afterframe.main --all-errors -o Afterframe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $env:COMPILER test
-      - name: Exercise desktop startup and capture the app window
+      - name: Exercise desktop startup
         run: |
           Copy-Item ../icon/Afterframe.ico .
-          Add-Type -AssemblyName System.Drawing
           $app=Start-Process .\Afterframe.exe -PassThru
           Start-Sleep -Seconds 13
           $app.Refresh()
@@ -43,10 +47,13 @@ jobs:
           if (!$app.MainWindowHandle) { throw "No desktop window" }
           Write-Host "Window started: $($app.MainWindowTitle)"
           Stop-Process -Id $app.Id
+      - name: Stage standalone desktop package
+        run: |
+          mkdir dist
+          Copy-Item ../LICENSE,Afterframe.exe,Afterframe.ico,Get-FFmpeg.cmd,README.md dist/
+          (Get-FileHash Afterframe.exe).Hash | Set-Content dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Afterframe-Blood-x64
-          path: |
-            native/Afterframe.exe
-            icon/Afterframe.ico
-            LICENSE
+          path: native/dist
+          if-no-files-found: error

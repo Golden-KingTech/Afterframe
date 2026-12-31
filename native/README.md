@@ -1,0 +1,19 @@
+# Afterframe · Blood desktop preview
+
+Extract the ZIP to a new writable folder. Keep Afterframe.ico alongside Afterframe.exe. Double-click Get-FFmpeg.cmd once with internet access. It downloads Gyan's FFmpeg 8.1.1 Essentials Windows archive, checks its SHA-256 against the pinned WinGet manifest and copies the encoder and license here. Alternatively supply your own compatible ffmpeg.exe. Afterframe is unsigned.
+
+Start Afterframe.exe. The 10-second splash can be skipped with Esc or a click, or disabled under App. Choose a preset before enabling replay. The default is silent 720p desktop capture at 30 fps. Select a DirectShow microphone and a Stereo Mix or loopback input in Sound if available. Hardware encoder options depend on your drivers. Try libx264 if a hardware preset fails. Windows capture exclusion may not be honored by all capture paths. Check a short clip before playing. Store personal content outside the recorded desktop.
+
+## Controls
+
+Ctrl+F10 saves the replay. Ctrl+F9 starts or ends recording. Ctrl+F8 toggles capture. Ctrl+F7 makes a 720p copy of the selected clip. Ctrl+F6 switches the microphone and restarts the replay buffer outside recordings. Ctrl+Shift+F1 through F5 open settings, open the folder, change overlay size, move the overlay and toggle it. Ctrl+Shift+F7 marks a highlight, F8 and F9 with the same modifiers save 15 or 30 seconds, and Ctrl+Shift+F10 saves a screenshot. Change any shortcut in Hotkeys. Avoid binding ordinary typing keys without modifiers.
+
+The marker saves up to 15 seconds and writes a timestamp to Afterframe.ini. Clips includes playback, favorites, a smaller share copy, GIF export and last-15-second trimming. Completed segments are saved at approximately one-second boundaries. Press Record again to finish a long recording before closing. Minimize to keep running. Temporary media in Replay uses disk space. Keep enough free space for long recordings and delete leftovers only while the app is closed.
+
+Capture FPS comes from FFmpeg progress. Ping is optional and sends one ICMP request to 1.1.1.1 every five seconds. It may show N/A. Neither measurement is a game's internal statistic.
+
+## Implementation
+
+The app's native code under native is Blood, built with the Windows Blood 0.0.24 compiler. Win32 supplies windows, graphics, hotkeys, files and processes. FFmpeg is a separate media executable. The previous Rust source is retained for reference and is not linked or invoked. See .github/workflows/blood.yml. Run the tests in a clean disposable directory with FFmpeg installed because they create synthetic videos.
+
+This preview does not include per-game audio, game detection, RAM buffering, automatic game-specific events, a system tray menu, or cloud uploads. No video leaves your computer through Afterframe.
