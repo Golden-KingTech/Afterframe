@@ -44,7 +44,8 @@ pub fn main() {
         root()
         let a=load()
         let w=window(840,640,524288)
-        let c=command(a)
+        let v=View { dc:0, normal:0, small:0, bold:0, large:0, logo:0 }
+        if w==0 { home(mut v,a,Win.tick()) }
         if w==0 { change(mut a,0,w)
             bindKey(mut a,0) }
         poll(mut a,Win.tick())

@@ -1,0 +1,162 @@
+namespace afterframe
+@derive(Copy)
+struct View { dc:u64, normal:u64, small:u64, bold:u64, large:u64, logo:u64, x:i32= -1, y:i32= -1, hue:u32=0xcfe855, hit:i32= -1, slide:i32=0 }
+fn tone(theme:i32) -> u32 { match theme {1=>0xffa9b9,2=>0x77bdff,_=>0xcfe855} }
+fn name(i:i32) -> str {
+    match i {0=>"Recording",1=>"Clips",2=>"Sound",3=>"Hotkeys",4=>"Overlay",5=>"App",_=>"Help"}
+}
+fn status(a:Studio) -> str {
+    if a.start>=0 { "REC   ${a.current-a.start}s" }
+    else if a.worker!=0 { "REPLAY   ${min(a.current-a.oldest,seconds(a.length))}s" }
+    else { "STANDBY" }
+}
+fn card(v:View,x:i32,y:i32,w:i32,h:i32,r:i32,fill:u32) needs { Win } {
+    paint(v.dc,x,y,w,h,r,0x523b31)
+    paint(v.dc,x+1,y+1,w-2,h-2,r-1,fill)
+}
+fn logo(v:View,x:i32,y:i32,n:i32) needs { Win } {
+    let _=Win.drawIcon(v.dc,x,y,v.logo,n,n,0,0,3)
+}
+fn inside(v:View,x:i32,y:i32,w:i32,h:i32) -> bool {
+    v.x>=x && v.y>=y && v.x<x+w && v.y<y+h
+}
+fn button(mut v:View,id:i32,x:i32,y:i32,w:i32,h:i32,t:str,lit:bool) needs { Win } {
+    let over=inside(v,x,y,w,h)
+    if over { v.hit=id }
+    let bg=if over { 0x694536 } else if lit { 0x514123 } else { 0x36231c }
+    card(v,x,y,w,h,12,bg)
+    label(v.dc,x+13,y+h/2-9,t,v.normal,if lit || over { v.hue } else { 0xffefe7 })
+}
+fn row(mut v:View,id:i32,i:i32,t:str,val:str) needs { Win } {
+    let y=134+i*53+v.slide
+    label(v.dc,241,y+9,t,v.normal,0xffeee4)
+    button(mut v,id,510,y,275,36,val,true)
+}
+fn info(v:View,y:i32,t:str) needs { Win } { label(v.dc,241,y+v.slide,t,v.small,0xcdbaa6) }
+fn ease(dt:u64,d:u64) -> i32 {
+    if dt>=d { return 1000 }
+    let p=(dt*1000/d).to_i32()
+    p*p/1000*(3000-2*p)/1000
+}
+fn backdrop(v:View) needs { Win } {
+    paint(v.dc,0,0,840,636,18,0x21130e)
+    for i in 0..64 {
+        let n=i.to_i32()
+        paint(v.dc,210,2+9*n,624,10,0,0x34201a-i.to_u32()/4*0x010101)
+    }
+    paint(v.dc,0,0,207,636,18,0x1d100c)
+}
+fn home(mut v:View,a:Studio,t:u64) needs { Win } {
+    backdrop(v)
+    let p=ease(t-a.motion,235)
+    v.slide=16-16*p/1000
+    logo(v,19,21,34)
+    label(v.dc,63,23,"Afterframe",v.bold,0xfff7ef)
+    let y=98+48*a.from+48*(a.page-a.from)*p/1000
+    paint(v.dc,14,y,178,42,14,0x463626)
+    paint(v.dc,15,y+10,4,22,2,v.hue)
+    for idx in 0..7 {
+        let i=idx.to_i32()
+        let top=98+48*i
+        let over=inside(v,14,top,178,42)
+        if over { v.hit=200+i }
+        label(v.dc,31,top+13,"0${i+1}",v.small,if i==a.page { v.hue } else { 0x97816e })
+        label(v.dc,65,top+11,name(i),v.normal,if i==a.page || over { 0xffffff } else { 0xd6c3b2 })
+    }
+    label(v.dc,24,463,"CAPTURE FPS",v.small,0xc6ad99)
+    label(v.dc,24,482,"${a.measured}",v.large,v.hue)
+    label(v.dc,99,463,"PING",v.small,0xc6ad99)
+    label(v.dc,99,489,a.ping,v.normal,0xffffff)
+    button(mut v,2,16,551,174,50,if a.worker==0 { "Turn on replay" } else { "Turn off replay" },true)
+    label(v.dc,227,24,name(a.page),v.large,0xffffff)
+    button(mut v,250,738,16,39,34,"_",false)
+    button(mut v,251,783,16,39,34,"X",false)
+    paint(v.dc,533,30,9,9,5,if a.start>=0 { 0x7770ff } else { v.hue })
+    label(v.dc,552,25,status(a),v.normal,0xf8ede0)
+    let sub=match a.page {
+        0=>"CAPTURE   /   click a value to cycle",1=>"LIBRARY   /   original files stay untouched",
+        2=>"INPUTS   /   changes apply to the next session",3=>"SHORTCUTS   /   click to rebind, Esc cancels",
+        4=>"DISPLAY   /   click-through status",5=>"PREFERENCES   /   saved automatically",_=>"QUICK GUIDE"
+    }
+    label(v.dc,229,81,sub,v.small,v.hue)
+    card(v,223,113+v.slide,586,402,20,0x302019)
+    match a.page {
+        0=>{
+            row(mut v,20,0,"Instant replay","${seconds(a.length)} seconds")
+            row(mut v,21,1,"Target frame rate","${fps(a.rate)} fps")
+            row(mut v,22,2,"Output size",resolution(a.limit))
+            row(mut v,23,3,"Video bitrate","${bitrate(a.quality)} Mbps")
+            row(mut v,24,4,"Encoder",codec(a.encoder))
+            row(mut v,25,5,"Capture cursor",option(a.pointer))
+            row(mut v,26,6,"Display",if a.monitor==0 { "Primary" } else { "Entire desktop" })
+        },
+        1=>{
+            label(v.dc,245,143,if a.selection==0 { "Your clips will appear here" } else { "Afterframe-${a.selection}.mp4" },v.bold,0xffffff)
+            info(v,181,"${a.last} saves   /   ${a.count} highlights this session")
+            button(mut v,40,245,221,120,40,"Previous",false)
+            button(mut v,41,372,221,120,40,"Next",false)
+            button(mut v,47,499,221,120,40,"Latest",false)
+            button(mut v,43,626,221,155,40,"Play clip",true)
+            button(mut v,42,245,281,250,40,if a.fav==1 { "Remove favorite" } else { "Add to favorites" },true)
+            button(mut v,46,508,281,273,40,"Earlier favorite",false)
+            button(mut v,3,245,354,168,41,"720p share copy",true)
+            button(mut v,44,423,354,168,41,"Last 5s GIF",false)
+            button(mut v,45,601,354,180,41,"Trim last 15s",false)
+            button(mut v,8,245,431,255,42,"Open recordings folder",false)
+            button(mut v,13,511,431,270,42,"Save desktop screenshot",false)
+        },
+        2=>{
+            row(mut v,27,0,"Microphone",audioName(a.mic))
+            row(mut v,28,1,"Desktop / Stereo Mix",audioName(a.stereo))
+            row(mut v,29,2,"Mic gain","${a.volume*25}%")
+            info(v,329,"Select the Stereo Mix or loopback input for desktop audio.")
+            info(v,357,"Leave both inputs off for silent video. Devices must support DirectShow.")
+            info(v,385,"Changing the mic during replay clears the rolling buffer.")
+        },
+        3=>{
+            for idx in 0..14 {
+                let i=idx.to_i32()
+                let x=235+283*(i/7)
+                let top=130+(i%7)*54+v.slide
+                label(v.dc,x,top+9,title(i),v.small,0xeee3da)
+                button(mut v,100+i,x+121,top,149,36,if a.waiting==i { "Press keys..." } else { chord(a.keys[idx]) },true)
+            }
+        },
+        4=>{
+            row(mut v,5,0,"Overlay",option(a.hud))
+            row(mut v,6,1,"Corner",match a.corner {0=>"Top right",1=>"Bottom right",2=>"Bottom left",_=>"Top left"})
+            row(mut v,7,2,"Layout",if a.full==1 { "Full shortcuts" } else { "Compact stats" })
+            row(mut v,30,3,"Ping 1.1.1.1 every 5s",option(a.latency))
+            info(v,383,"FPS measures encoded frames. Ping measures the network to Cloudflare.")
+            info(v,410,"Use borderless games for best overlay visibility.")
+            info(v,437,"Windows capture exclusion depends on the capture method.")
+        },
+        5=>{
+            row(mut v,31,0,"Ten-second intro",option(a.intro))
+            row(mut v,32,1,"Accent",match a.theme {0=>"Glacier",1=>"Lilac",_=>"Apricot"})
+            row(mut v,8,2,"Storage","Open Clips")
+            info(v,345,"Afterframe   /   Blood desktop preview")
+            info(v,377,"Local files only. Replay uses temporary video segments on disk.")
+            info(v,409,"Use the minus button to keep capture running in the background.")
+        },
+        _=>{
+            info(v,146,"01    Install FFmpeg next to Afterframe.exe with Get-FFmpeg.cmd.")
+            info(v,185,"02    Choose inputs and a preset. Turn on replay to buffer the desktop.")
+            info(v,224,"03    Save a replay, or press Record twice to save a longer session.")
+            info(v,263,"04    Highlight saves the last 15 seconds and adds a session marker.")
+            info(v,302,"05    Use Clips to play, favorite, trim and create smaller copies.")
+            info(v,341,"06    Switch off replay before changing the video or audio inputs.")
+            info(v,380,"07    If capture fails, try libx264, 720p, 30 fps and both inputs off.")
+            info(v,419,"08    Keep private windows off the recorded display.")
+        }
+    }
+    button(mut v,0,225,537,179,44,"Save replay",true)
+    button(mut v,1,414,537,191,44,if a.start>=0 { "Stop and save" } else { "Record" },a.start>=0)
+    button(mut v,10,615,537,193,44,"Mark highlight",false)
+    label(v.dc,229,596,a.note,v.small,0xdcccc2)
+}
+test "animation endpoints" {
+    assert ease(0,210)==0
+    assert ease(210,210)==1000
+    assert ease(105,210)==500
+}
