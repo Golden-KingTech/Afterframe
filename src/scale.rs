@@ -76,14 +76,13 @@ pub fn texture(device: &ID3D11Device, [width, height]: [u32; 2], bind: D3D11_BIN
 }
 
 /// The compiler is part of Windows. It is loaded here so the recorder never has it in memory.
-fn compile(defines: &str, entry: PCSTR, kind: PCSTR) -> Result<Vec<u8>> {
+pub fn compile(text: &str, entry: PCSTR, kind: PCSTR) -> Result<Vec<u8>> {
     type Compile = unsafe extern "system" fn(
         *const u8, usize, PCSTR, *const c_void, *const c_void, PCSTR, PCSTR, u32, u32, *mut Option<ID3DBlob>, *mut Option<ID3DBlob>,
     ) -> HRESULT;
     unsafe {
         let library = LoadLibraryExW(w!("d3dcompiler_47.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)?;
         let compile: Compile = transmute(GetProcAddress(library, s!("D3DCompile")).ok_or_else(Error::from_thread)?);
-        let text = format!("{defines}{SHADER}");
         let (mut code, mut errors) = (None, None);
         let nothing = std::ptr::null();
         compile(text.as_ptr(), text.len(), PCSTR::null(), nothing, nothing, entry, kind, 0, 0, &mut code, &mut errors).ok()?;
@@ -110,14 +109,14 @@ impl Scaler {
             let (mut view, mut shader) = (None, None);
             unsafe {
                 device.CreateShaderResourceView(&source, Some(&desc), Some(&mut view))?;
-                device.CreatePixelShader(&compile(&defines, s!("pixel"), s!("ps_5_0"))?, None, Some(&mut shader))?;
+                device.CreatePixelShader(&compile(&(defines + SHADER), s!("pixel"), s!("ps_5_0"))?, None, Some(&mut shader))?;
             }
             Ok(Part { format, size, source: view.unwrap(), shader: shader.unwrap() })
         };
         // Colour is measured at the left of its two pixels.
         let parts = [part(DXGI_FORMAT_R8_UNORM, 1, 0.5)?, part(DXGI_FORMAT_R8G8_UNORM, 2, 0.25)?];
         let mut corners = None;
-        let code = compile("#define SIZE 1\n#define RATIO 1\n#define ORIGIN 0\n", s!("corner"), s!("vs_5_0"))?;
+        let code = compile(&("#define SIZE 1\n#define RATIO 1\n#define ORIGIN 0\n".to_owned() + SHADER), s!("corner"), s!("vs_5_0"))?;
         unsafe { device.CreateVertexShader(&code, None, Some(&mut corners))? };
         Ok(Scaler { context: unsafe { device.GetImmediateContext()? }, from, source, corners: corners.unwrap(), parts })
     }

@@ -59,12 +59,17 @@ pub struct Encoder {
     pub bitrate: u32,
 }
 
+/// Where a sample keeps the one whose texture it uses.
+const KEPT: GUID = GUID::from_u128(0x3d1f6a52_8c0e_4b7e_9a41_6e2b5c70d918);
+
 enum Kind {
     Chip {
         events: IMFMediaEventGenerator,
         textures: IMFVideoSampleAllocatorEx,
         /// How many frames the encoder has asked for.
         wanted: u32,
+        /// The newest picture, ready for the encoder.
+        last: Option<IMFSample>,
     },
     /// For PCs without a chip. Frames are copied from the GPU to memory and encoded on the CPU.
     Cpu(Cpu),
@@ -171,7 +176,7 @@ impl Encoder {
                 let attributes = attributes.unwrap();
                 attributes.SetUINT32(&MF_SA_D3D11_BINDFLAGS, D3D11_BIND_RENDER_TARGET.0 as u32)?;
                 textures.InitializeSampleAllocatorEx(2, 10, &attributes, &nv12)?;
-                Kind::Chip { events: transform.cast()?, textures, wanted: 0 }
+                Kind::Chip { events: transform.cast()?, textures, wanted: 0, last: None }
             } else {
                 // Encoding takes real CPU time here, so this thread must not outrank the game.
                 let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_NORMAL);
@@ -221,26 +226,37 @@ impl Encoder {
     }
 
     /// False when the encoder was too busy and the frame was dropped.
-    pub fn encode(&mut self, converter: &Converter, pts: i64) -> Result<bool> {
-        let (textures, wanted) = match &mut self.kind {
-            Kind::Chip { textures, wanted, .. } => (textures, wanted),
-            Kind::Cpu(cpu) => return cpu.encode(&self.transform, converter, pts, self.frame_time).map(|_| true),
+    /// Without a new picture the last one is used again, which leaves the graphics card to a slow game.
+    pub fn encode(&mut self, converter: &Converter, new: bool, pts: i64) -> Result<bool> {
+        let (textures, wanted, last) = match &mut self.kind {
+            Kind::Chip { textures, wanted, last, .. } => (textures, wanted, last),
+            Kind::Cpu(cpu) => return cpu.encode(&self.transform, converter, new, pts, self.frame_time).map(|_| true),
         };
         // The GPU is swamped: drop this frame, never slow the game down by waiting.
         if *wanted == 0 {
             return Ok(false);
         }
         unsafe {
-            let sample = match textures.AllocateSample() {
-                Ok(s) => s,
-                Err(e) if e.code() == MF_E_SAMPLEALLOCATOR_EMPTY => return Ok(false),
-                Err(e) => return Err(e),
+            let sample = if let (false, Some(last)) = (new, &*last) {
+                let again = MFCreateSample()?;
+                again.AddBuffer(&last.GetBufferByIndex(0)?)?;
+                // Its texture is free for another picture only when the encoder is done with this one too.
+                again.SetUnknown(&KEPT, last)?;
+                again
+            } else {
+                let sample = match textures.AllocateSample() {
+                    Ok(s) => s,
+                    Err(e) if e.code() == MF_E_SAMPLEALLOCATOR_EMPTY => return Ok(false),
+                    Err(e) => return Err(e),
+                };
+                let buffer: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast()?;
+                let mut raw = std::ptr::null_mut();
+                buffer.GetResource(&ID3D11Texture2D::IID, &mut raw)?;
+                let texture = ID3D11Texture2D::from_raw(raw);
+                converter.convert(&texture, buffer.GetSubresourceIndex()?)?;
+                *last = Some(sample.clone());
+                sample
             };
-            let buffer: IMFDXGIBuffer = sample.GetBufferByIndex(0)?.cast()?;
-            let mut raw = std::ptr::null_mut();
-            buffer.GetResource(&ID3D11Texture2D::IID, &mut raw)?;
-            let texture = ID3D11Texture2D::from_raw(raw);
-            converter.convert(&texture, buffer.GetSubresourceIndex()?)?;
             sample.SetSampleTime(pts)?;
             sample.SetSampleDuration(self.frame_time)?;
             self.transform.ProcessInput(0, &sample, 0)?;
@@ -283,8 +299,10 @@ impl Cpu {
         })
     }
 
-    fn encode(&mut self, transform: &IMFTransform, converter: &Converter, pts: i64, duration: i64) -> Result<()> {
-        converter.convert(&self.target, 0)?;
+    fn encode(&mut self, transform: &IMFTransform, converter: &Converter, new: bool, pts: i64, duration: i64) -> Result<()> {
+        if new {
+            converter.convert(&self.target, 0)?;
+        }
         unsafe { self.context.CopyResource(&self.copies[self.turn], &self.target) };
         self.times[self.turn] = Some(pts);
         self.turn ^= 1;

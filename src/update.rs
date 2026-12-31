@@ -167,6 +167,13 @@ pub fn clean_up() {
 mod tests {
     use super::*;
 
+    /// If this fails, run icon/make.ps1.
+    #[test]
+    fn the_file_details_have_this_version() {
+        let version: Vec<u8> = format!("ProductVersion\0{VERSION}\0").encode_utf16().flat_map(u16::to_le_bytes).collect();
+        assert!(include_bytes!("../icon/app.res").windows(version.len()).any(|w| w == version));
+    }
+
     #[test]
     fn only_a_newer_release_with_the_app_counts() {
         let json = |tag: &str| {

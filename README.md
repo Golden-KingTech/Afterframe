@@ -13,7 +13,8 @@
 <br>
 <table align="center">
   <tr><th>Version</th><th>Date</th><th>Download</th></tr>
-  <tr><td>1.0.3 (newest)</td><td>Dec 30, 2026</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.3/Crust.exe">Crust.exe</a></td></tr>
+  <tr><td>1.0.4 (newest)</td><td>Jan 1, 2027</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.4/Crust.exe">Crust.exe</a></td></tr>
+  <tr><td>1.0.3</td><td>Dec 30, 2026</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.3/Crust.exe">Crust.exe</a></td></tr>
   <tr><td>1.0.2</td><td>Dec 28, 2026</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.2/Crust.exe">Crust.exe</a></td></tr>
   <tr><td>1.0.1</td><td>Dec 28, 2026</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.1/Crust.exe">Crust.exe</a></td></tr>
   <tr><td>1.0.0</td><td>Dec 28, 2026</td><td><a href="https://github.com/kleo6647/Crust/releases/download/v1.0.0/Crust-1.0.0.zip">Crust-1.0.0.zip</a></td></tr>
@@ -50,7 +51,7 @@ Crust started out as **ClipRust**: *Clip* for the clips, *Rust* for the language
 
 1. [Download Crust.exe](https://github.com/kleo6647/Crust/releases/latest/download/Crust.exe) and move it to a folder of its own, not Program Files. Crust keeps its settings and clips next to it.
 2. Open `Crust.exe`. The settings open, and Crust is on.
-3. Play, and press **Ctrl+F10** to save the last 60 seconds.
+3. Play, and press **Ctrl+F10** to save the last 60 seconds. You can [change the key](#hotkeys).
 
 Windows may say "Windows protected your PC", because Crust is new and not signed. If you trust it, click **More info**, then **Run anyway**. You can also read the code here first.
 
@@ -67,24 +68,33 @@ To remove Crust, turn off *Start with Windows* in the settings, quit it and dele
 - **Instant replay** of the last 5 seconds to 20 minutes, kept in RAM or on your drive
 - **Recording** for as long as you like
 - **Up to 4K and 144 FPS**, if your graphics card can keep up
-- **Game sound**, and the microphone you pick if you want it
-- **Game sound only**: leaves voice chat apps and music out of the clip while a game is running
+- **Pick the monitor** to record, if you have more than one
+- **Game sound**, the microphone you pick, both, or only the microphone
+- **Game only**: leaves voice chat apps and music out of the clip while a game is running
 - **Separate sound files** of the game and your microphone for editing, if you want them
 - **Copy for Discord**: one key makes a copy of the last clip that is under 20 MB. Paste it into a chat with Ctrl+V.
-- **Sorted by game**, each in its own folder
+- **Sorted by game**, each in its own folder, and one for desktop clips if you want it
 - **All your clips in one place**: watch, copy or delete them right in the app
 - **Optimize**: one button that quits Medal, OBS and Overwolf (Outplayed) when they run next to Crust
 - **On and off with one key**, or by itself when a game opens and closes
+- **Starts with Windows** if you want it, already turned on or waiting
+- **Your own mix**: set how loud the game and your microphone are
+- **With or without the mouse** in the video
 - **Stretched resolutions** fill the whole video, the way you see them
 
-| Key | |
+## Hotkeys
+
+**You can change every key.** Click the Crust icon near the clock, open *Hotkeys*, click a key and press the new one. Almost any key works, with or without Ctrl.
+
+| Key at first | |
 |---|---|
 | Ctrl+F10 | Save the replay |
 | Ctrl+F9 | Start or stop recording |
 | Ctrl+F8 | Turn Crust on or off |
 | Ctrl+F7 | Copy the last clip for Discord |
+| Ctrl+F6 | Turn the microphone on or off, when it is recorded |
 
-You can change all of them in the settings. Click the Crust icon near the clock to open them, or right-click it for the menu.
+Right-click the icon near the clock for the menu.
 
 ## How light is it?
 

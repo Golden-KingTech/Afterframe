@@ -1,4 +1,5 @@
-# Draws the Crust logo and packs it into app.res, which .cargo/config.toml links into the app.
+# Draws the Crust logo and packs it into app.res with the version from Cargo.toml, which .cargo/config.toml links into the app.
+# Run it again after changing the version.
 # Icon 1 is the app. Near the clock, 2 is recording, 3 is on and 4 is off. 5 is in the settings window. After changing it, run "cargo clean -p crust" before building.
 Add-Type -AssemblyName System.Drawing
 function Color($hex) { [Drawing.ColorTranslator]::FromHtml($hex) }
@@ -74,5 +75,28 @@ foreach ($icon in 1..5) {
     }
     Resource 14 $icon $m.ToArray()
 }
+# What Windows shows under Properties, Details.
+$version = (Select-String -Path "$PSScriptRoot\..\Cargo.toml" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+# One piece of it: its size, the size of its value, whether that is text, its name, the value and the pieces in it.
+function Piece($name, $text, [byte[]]$value, $length, $children) {
+    $m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter $m
+    foreach ($v in 0, $length, $text) { $w.Write([uint16]$v) }
+    $w.Write([Text.Encoding]::Unicode.GetBytes("$name`0")); while ($m.Length % 4) { $w.Write([byte]0) }
+    $w.Write($value)
+    foreach ($c in $children) { while ($m.Length % 4) { $w.Write([byte]0) }; $w.Write([byte[]]$c) }
+    $m.Position = 0; $w.Write([uint16]$m.Length)
+    , $m.ToArray()
+}
+$strings = [ordered]@{
+    CompanyName = 'Crust'; FileDescription = 'Crust'; FileVersion = $version; InternalName = 'crust'
+    LegalCopyright = 'MIT License'; OriginalFilename = 'Crust.exe'; ProductName = 'Crust'; ProductVersion = $version
+}
+$list = foreach ($s in $strings.GetEnumerator()) { , (Piece $s.Key 1 ([Text.Encoding]::Unicode.GetBytes("$($s.Value)`0")) ($s.Value.Length + 1) @()) }
+$table = Piece '040904B0' 1 (New-Object byte[] 0) 0 $list
+$texts = Piece 'StringFileInfo' 1 (New-Object byte[] 0) 0 @(, $table)
+$languages = Piece 'VarFileInfo' 1 (New-Object byte[] 0) 0 @(, (Piece 'Translation' 0 ([byte[]](9, 4, 0xB0, 4)) 4 @()))
+$n = [int[]]$version.Split('.')
+$numbers = foreach ($v in 0xFEEF04BDL, 0x10000L, (65536L * $n[0] + $n[1]), (65536L * $n[2]), (65536L * $n[0] + $n[1]), (65536L * $n[2]), 0x3FL, 0L, 0x40004L, 1L, 0L, 0L, 0L) { [BitConverter]::GetBytes([uint32]$v) }
+Resource 16 1 (Piece 'VS_VERSION_INFO' 0 ([byte[]]$numbers) 52 @($texts, $languages))
 [IO.File]::WriteAllBytes("$PSScriptRoot\app.res", $file.ToArray())
 (Draw 512 'app').Save("$PSScriptRoot\logo.png")

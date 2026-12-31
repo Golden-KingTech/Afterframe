@@ -1,13 +1,15 @@
 use crate::buffer::{SECOND, Shared, VideoFormat};
 use crate::config::Config;
+use crate::duplicate::{Duplicate, Next};
 use crate::encoder::{Encoder, Settings};
-use crate::now;
+use crate::{now, screens};
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use windows::Foundation::TimeSpan;
 use windows::Graphics::Capture::*;
+use windows::Graphics::SizeInt32;
 use windows::Graphics::DirectX::Direct3D11::IDirect3DDevice;
 use windows::Graphics::DirectX::DirectXPixelFormat;
 use windows::Win32::Foundation::*;
@@ -19,6 +21,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::Threading::*;
 use windows::Win32::System::WinRT::Direct3D11::*;
 use windows::Win32::System::WinRT::Graphics::Capture::IGraphicsCaptureItemInterop;
+use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CMONITORS};
 use windows::core::{Interface, Result, factory};
 
 pub fn run(shared: &Shared, config: &Config, stop: &AtomicBool, report: impl Fn(&str)) {
@@ -39,61 +42,35 @@ pub fn run(shared: &Shared, config: &Config, stop: &AtomicBool, report: impl Fn(
     }
 }
 
-fn primary_monitor() -> HMONITOR {
-    unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) }
-}
-
-fn refresh_rate() -> i32 {
-    unsafe {
-        let dc = GetDC(None);
-        let rate = GetDeviceCaps(Some(dc), VREFRESH);
-        ReleaseDC(None, dc);
-        rate
-    }
+/// Changes when another monitor should be recorded. Cheap enough to ask every second.
+fn screens_now(config: &Config) -> (HMONITOR, i32) {
+    // Only a chosen monitor can come back when one is plugged in.
+    let count = if config.monitor.is_empty() { 0 } else { unsafe { GetSystemMetrics(SM_CMONITORS) } };
+    (screens::main(), count)
 }
 
 fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
     unsafe {
         let (device, context) = create_device()?;
-        let monitor = primary_monitor();
-        let item: GraphicsCaptureItem =
-            factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForMonitor(monitor)?;
-        let size = item.Size()?;
+        let screens_before = screens_now(config);
+        let (monitor, screen) = screens::find(&config.monitor);
+        let mut source = Source::new(&device, &context, monitor, config)?;
+        let (screen_width, screen_height) = source.size();
         // H.264 needs even sizes.
         let (width, height) =
-            config.video_size.unwrap_or((size.Width as u32 & !1, size.Height as u32 & !1));
+            config.video_size.unwrap_or((screen_width & !1, screen_height & !1));
         let (fps, bitrate) = (config.fps, config.bitrate_mbps * 1_000_000);
 
-        let winrt: IDirect3DDevice =
-            CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &winrt,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
-            size,
-        )?;
-        let capture = pool.CreateCaptureSession(&item)?;
-        // Hides the yellow border. Older Windows versions do not have this switch.
-        let _ = capture.SetIsBorderRequired(false);
-        // Windows waits 16.7 ms between pictures unless asked, rounded up to a whole refresh of the screen: at
-        // 144 Hz that is 48 a second. Half a frame never skips one, and costs nothing, because only one buffer
-        // is free per video frame. Older versions can't be asked.
-        let _ = capture.SetMinUpdateInterval(TimeSpan { duration: SECOND / fps as i64 / 2 });
-        let _guard = CaptureGuard(&pool, &capture);
-
-        let mut converter = Converter::new(&device, &context, size.Width as u32, size.Height as u32, width, height, config.stretch)?;
+        let mut converter = Converter::new(&device, &context, screen_width, screen_height, width, height, config.stretch)?;
         let mut encoder = Encoder::new(&device, Settings { width, height, fps, bitrate, hevc: config.hevc })?;
         let (encoder_hevc, bitrate) = (encoder.hevc, encoder.bitrate);
-        capture.StartCapture()?;
 
         let timer = Timer::new()?;
         let start = now();
         let mut frame = 0i64;
-        // Kept until the next one arrives. It fills one of the two buffers, so Windows copies the screen
-        // once per video frame instead of twice, which leaves more of the GPU to the game.
-        let mut picture: Option<Direct3D11CaptureFrame> = None;
         let mut have_format = false;
-        let screen = refresh_rate();
+        // Stays set while the encoder is too busy to take it.
+        let mut is_new = false;
         let (mut new, mut late, mut refused) = (0, 0, 0);
         let _ = SetPriorityClass(GetCurrentProcess(), NORMAL_PRIORITY_CLASS);
         let mut help = Help::default();
@@ -117,20 +94,14 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
             let pts = start + frame * SECOND / fps as i64;
             timer.wait_until(pts)?;
 
-            let mut is_new = false;
-            for _ in 0..3 {
-                let Ok(f) = pool.TryGetNextFrame() else { break };
-                if f.ContentSize()? != size {
-                    return Ok(());
+            match source.next(&mut converter)? {
+                Next::New => {
+                    new += 1;
+                    is_new = true;
                 }
-                let access: IDirect3DDxgiInterfaceAccess = f.Surface()?.cast()?;
-                converter.set_input(&access.GetInterface::<ID3D11Texture2D>()?)?;
-                if let Some(old) = picture.replace(f) {
-                    old.Close()?;
-                }
-                is_new = true;
+                Next::Same => {}
+                Next::Changed => return Ok(()),
             }
-            new += is_new as i64;
 
             encoder.poll(|p| {
                 let mut buffer = shared.lock().unwrap();
@@ -146,11 +117,12 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
             })?;
 
             // A still screen is encoded again, so the video keeps a constant frame rate for editors.
-            if picture.is_some() {
+            if converter.input.is_some() {
                 // Windows hands over a picture taken right after the previous one was collected.
-                let dropped = !encoder.encode(&converter, pts - SECOND / fps as i64)? as i64;
-                refused += dropped;
-                help.lost += dropped;
+                let taken = encoder.encode(&converter, is_new, pts - SECOND / fps as i64)?;
+                is_new &= !taken;
+                refused += !taken as i64;
+                help.lost += !taken as i64;
             }
             if encoder.is_chip() && help.is_needed(fps) {
                 let _ = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
@@ -159,7 +131,7 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
 
             if frame % fps as i64 == 0 {
                 device.GetDeviceRemovedReason()?;
-                if primary_monitor() != monitor {
+                if screens_now(config) != screens_before {
                     return Ok(());
                 }
             }
@@ -194,12 +166,110 @@ impl Help {
     }
 }
 
-struct CaptureGuard<'a>(&'a Direct3D11CaptureFramePool, &'a GraphicsCaptureSession);
+/// Where the pictures of the screen come from.
+enum Source {
+    Newer(Newer),
+    Older(Duplicate),
+}
 
-impl Drop for CaptureGuard<'_> {
+impl Source {
+    fn new(device: &ID3D11Device, context: &ID3D11DeviceContext, monitor: HMONITOR, config: &Config) -> Result<Self> {
+        let newer = Newer::new(device, monitor, config);
+        // The newer way costs a little less and knows every screen, so the older one is only for a border that can't
+        // be hidden, or when Windows refuses.
+        if !newer.as_ref().is_ok_and(|n| n.no_border) {
+            match Duplicate::new(device, context, monitor, config.mouse) {
+                Ok(d) => return Ok(Source::Older(d)),
+                Err(e) => log_aside(format!("Older screen capture: {}", e.message())),
+            }
+        }
+        let newer = newer?;
+        newer.capture.StartCapture()?;
+        Ok(Source::Newer(newer))
+    }
+
+    fn size(&self) -> (u32, u32) {
+        match self {
+            Source::Newer(n) => (n.size.Width as u32, n.size.Height as u32),
+            Source::Older(o) => (o.width, o.height),
+        }
+    }
+
+    /// Hands the newest picture to the converter.
+    fn next(&mut self, converter: &mut Converter) -> Result<Next> {
+        match self {
+            Source::Newer(n) => n.next(converter),
+            Source::Older(o) => {
+                let next = o.next()?;
+                if let Next::New = next {
+                    converter.set_input(&o.picture)?;
+                }
+                Ok(next)
+            }
+        }
+    }
+}
+
+struct Newer {
+    pool: Direct3D11CaptureFramePool,
+    capture: GraphicsCaptureSession,
+    size: SizeInt32,
+    no_border: bool,
+    /// Kept until the next one arrives. It fills one of the two buffers, so Windows copies the screen
+    /// once per video frame instead of twice, which leaves more of the GPU to the game.
+    picture: Option<Direct3D11CaptureFrame>,
+}
+
+impl Newer {
+    fn new(device: &ID3D11Device, monitor: HMONITOR, config: &Config) -> Result<Self> {
+        unsafe {
+            let item: GraphicsCaptureItem =
+                factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?.CreateForMonitor(monitor)?;
+            let size = item.Size()?;
+            let winrt: IDirect3DDevice =
+                CreateDirect3D11DeviceFromDXGIDevice(&device.cast::<IDXGIDevice>()?)?.cast()?;
+            let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+                &winrt,
+                DirectXPixelFormat::B8G8R8A8UIntNormalized,
+                2,
+                size,
+            )?;
+            let capture = pool.CreateCaptureSession(&item)?;
+            // Hides the yellow border. Windows 10 does not have this switch.
+            let no_border = capture.SetIsBorderRequired(false).is_ok();
+            // Windows waits 16.7 ms between pictures unless asked, rounded up to a whole refresh of the screen: at
+            // 144 Hz that is 48 a second. Half a frame never skips one, and costs nothing, because only one buffer
+            // is free per video frame. Older versions can't be asked.
+            let _ = capture.SetMinUpdateInterval(TimeSpan { duration: SECOND / config.fps as i64 / 2 });
+            if !config.mouse {
+                capture.SetIsCursorCaptureEnabled(false)?;
+            }
+            Ok(Newer { pool, capture, size, no_border, picture: None })
+        }
+    }
+
+    fn next(&mut self, converter: &mut Converter) -> Result<Next> {
+        let mut next = Next::Same;
+        for _ in 0..3 {
+            let Ok(f) = self.pool.TryGetNextFrame() else { break };
+            if f.ContentSize()? != self.size {
+                return Ok(Next::Changed);
+            }
+            let access: IDirect3DDxgiInterfaceAccess = f.Surface()?.cast()?;
+            converter.set_input(&unsafe { access.GetInterface::<ID3D11Texture2D>()? })?;
+            if let Some(old) = self.picture.replace(f) {
+                old.Close()?;
+            }
+            next = Next::New;
+        }
+        Ok(next)
+    }
+}
+
+impl Drop for Newer {
     fn drop(&mut self) {
-        let _ = self.1.Close();
-        let _ = self.0.Close();
+        let _ = self.capture.Close();
+        let _ = self.pool.Close();
     }
 }
 
@@ -434,7 +504,7 @@ mod tests {
                     let mut encoder = Encoder::new(&device, settings).unwrap();
                     for i in 0..40 {
                         encoder.poll(|_| {}).unwrap();
-                        encoder.encode(&converter, i * SECOND / 60).unwrap();
+                        encoder.encode(&converter, i % 3 != 2, i * SECOND / 60).unwrap();
                         // A different moment to close at every round.
                         std::thread::sleep(Duration::from_micros(500 + round * 37));
                     }
@@ -488,7 +558,7 @@ mod tests {
                     }
                     loop {
                         encoder.poll(|p| seconds[(p.pts / SECOND) as usize] += p.data.len() * 8).unwrap();
-                        if encoder.encode(&converter, i * SECOND / 60).unwrap() {
+                        if encoder.encode(&converter, true, i * SECOND / 60).unwrap() {
                             break;
                         }
                         std::thread::sleep(Duration::from_micros(500));

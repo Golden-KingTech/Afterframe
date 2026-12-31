@@ -1,6 +1,8 @@
 //! Reporting a bug: opens GitHub's page for it with what this PC is filled in, and shows the log. Nothing is sent by the app.
 
+use std::io::Read;
 use std::path::PathBuf;
+use std::sync::OnceLock;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
 use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 use windows::Win32::UI::Shell::{ILCreateFromPathW, ILFree, SHOpenFolderAndSelectItems};
@@ -9,7 +11,20 @@ use windows::core::{HSTRING, w};
 const PAGE: &str = "https://github.com/kleo6647/Crust/issues/new?body=";
 
 pub fn log_file() -> PathBuf {
-    crate::app_folder().join("log.txt")
+    static FILE: OnceLock<PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| {
+        let file = crate::app_folder().join("log.txt");
+        let mut start = Vec::new();
+        let _ = std::fs::File::open(&file).and_then(|f| f.take(21).read_to_end(&mut start));
+        // Another program in this folder may have one too, and long ones get cut.
+        if is_own(&start) { file } else { crate::app_folder().join("crust-log.txt") }
+    })
+    .clone()
+}
+
+/// Every line starts with a time and two spaces.
+fn is_own(start: &[u8]) -> bool {
+    start.is_empty() || start.len() == 21 && start[4] == b'-' && start[13] == b':' && start.ends_with(b"  ")
 }
 
 /// Opens the folder of the log, with the log selected.
@@ -28,7 +43,8 @@ pub fn open_page() {
     show_log();
     // The log is not filled in, because it can have folder names in it and the page is public.
     let body = format!(
-        "**What happened?**\n\n\n**What did you do just before?**\n\n\n**Log**\nDrag `log.txt` here. Its folder just opened. Have a look at it first, it can have folder names in it.\n\n\n**This PC**\nCrust {}\nWindows build {}\n{}\n",
+        "**What happened?**\n\n\n**What did you do just before?**\n\n\n**Log**\nDrag `{}` here. Its folder just opened. Have a look at it first, it can have folder names in it.\n\n\n**This PC**\nCrust {}\nWindows build {}\n{}\n",
+        log_file().file_name().unwrap_or_default().display(),
         crate::update::VERSION,
         windows_build(),
         graphics_cards().join(", "),

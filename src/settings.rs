@@ -1,5 +1,6 @@
 //! The settings window: groups on the left, their names and values on the right, drawn by the app itself. It exists only while open.
 
+use crate::audio::MUTED;
 use crate::config::{self, Config, Hotkey};
 use crate::others::{self, Others};
 use crate::update::{self, Release};
@@ -7,6 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -55,9 +57,9 @@ const ERROR: u32 = 0xFF7070;
 // Positions are for a 96 DPI screen and scaled when used.
 /// The size the controls are placed for. They move when the window is another size.
 const WIDTH: i32 = 620;
-const HEIGHT: i32 = 528;
+const HEIGHT: i32 = 608;
 /// The smallest size where everything still fits.
-const MIN: (i32, i32) = (580, 528);
+const MIN: (i32, i32) = (580, 608);
 const HEADER_HEIGHT: i32 = 56;
 const SIDE_WIDTH: i32 = 168;
 const LEFT: i32 = 192;
@@ -70,12 +72,12 @@ const INSET: i32 = 14;
 type Group = (&'static str, &'static [i32]);
 /// Every page: its name and its groups.
 const PAGES: [(&str, &[Group]); 6] = [
-    ("Recording", &[("Replay", &[84, 146]), ("Video", &[180, 258, 298, 338, 378, 418, 458])]),
+    ("Recording", &[("Replay", &[84, 146]), ("Video", &[180, 258, 298, 338, 378, 418, 458, 498, 538])]),
     ("Clips", &[]),
-    ("Sound", &[("Game", &[84, 124]), ("Microphone", &[158, 198, 238, 300, 340]), ("Crust", &[374, 436])]),
-    ("Hotkeys", &[("Clips", &[84, 124, 164, 204]), ("Crust", &[238, 278])]),
-    ("App", &[("Start", &[84, 124, 164]), ("Files", &[198, 238, 278]), ("Performance", &[312, 352]), ("Update", &[386, 426])]),
-    ("Help", &[("Found a problem?", &[84, 124, 164])]),
+    ("Sound", &[("PC", &[84, 124, 186]), ("Microphone", &[220, 260, 300, 362, 402]), ("Crust", &[436, 498])]),
+    ("Hotkeys", &[("Clips", &[84, 124, 164, 204, 244]), ("Crust", &[278, 318])]),
+    ("App", &[("Start", &[84, 124, 164]), ("Files", &[198, 238, 278, 318]), ("Performance", &[352, 392]), ("Update", &[426, 466])]),
+    ("Help", &[("Found a problem?", &[84, 124, 164]), ("Support", &[198, 238])]),
 ];
 const RECORDING: usize = 0;
 const CLIPS: usize = 1;
@@ -107,7 +109,7 @@ const ICON: usize = 4;
 const BITRATES: std::ops::RangeInclusive<u32> = 1..=150;
 const QUALITIES: [(u32, &str); 5] =
     [(5, "Very low"), (10, "Low"), (20, "Medium"), (28, "High"), (50, "Very high")];
-const RATES: [u32; 4] = [30, 60, 120, 144];
+const RATES: [u32; 6] = [30, 45, 50, 60, 120, 144];
 /// None is the game's own size.
 const SIZES: [Option<(u32, u32)>; 5] =
     [None, Some((1280, 720)), Some((1920, 1080)), Some((2560, 1440)), Some((3840, 2160))];
@@ -122,12 +124,15 @@ enum Item {
     Close,
     Stretch,
     Hevc,
+    Mouse,
     Length,
     Quality,
+    Monitor,
     Resolution,
     Rate,
     Bitrate,
-    GameOnly,
+    PcSound,
+    PcVolume,
     Mic,
     MicDevice,
     MicVolume,
@@ -137,9 +142,11 @@ enum Item {
     RecordKey,
     OnOffKey,
     DiscordKey,
+    MicKey,
     Startup,
     Auto,
     Browse,
+    DesktopFolder,
     Storage,
     /// Closes other recorders.
     Recorders,
@@ -149,6 +156,8 @@ enum Item {
     Report,
     /// Shows the log in its folder.
     Log,
+    /// Opens the page for donations.
+    Donate,
     /// Plays a clip of the list.
     Play(usize),
     /// Copies it for Discord.
@@ -165,7 +174,7 @@ enum Item {
 use Item::*;
 
 /// Every control, its page and its clickable area (left, top, right, bottom), in Tab order.
-const ITEMS: [(Item, usize, [i32; 4]); 37] = [
+const ITEMS: [(Item, usize, [i32; 4]); 43] = [
     (Page(RECORDING), ALL, [10, 64, 158, 100]),
     (Page(CLIPS), ALL, [10, 102, 158, 138]),
     (Page(SOUND), ALL, [10, 140, 158, 176]),
@@ -175,31 +184,37 @@ const ITEMS: [(Item, usize, [i32; 4]); 37] = [
     (Length, RECORDING, [206, 118, 586, 142]),
     (Bitrate, RECORDING, [206, 232, 586, 256]),
     (Quality, RECORDING, [426, 264, 586, 292]),
-    (Resolution, RECORDING, [426, 304, 586, 332]),
-    (Rate, RECORDING, [426, 344, 586, 372]),
-    (Stretch, RECORDING, [550, 384, 586, 412]),
-    (Hevc, RECORDING, [550, 424, 586, 452]),
-    (GameOnly, SOUND, [550, 90, 586, 118]),
-    (Mic, SOUND, [550, 164, 586, 192]),
-    (MicDevice, SOUND, [316, 204, 586, 232]),
-    (MicVolume, SOUND, [206, 272, 586, 296]),
-    (MicFile, SOUND, [550, 306, 586, 334]),
-    (OwnVolume, SOUND, [206, 408, 586, 432]),
+    (Monitor, RECORDING, [316, 304, 586, 332]),
+    (Resolution, RECORDING, [426, 344, 586, 372]),
+    (Rate, RECORDING, [426, 384, 586, 412]),
+    (Stretch, RECORDING, [550, 424, 586, 452]),
+    (Hevc, RECORDING, [550, 464, 586, 492]),
+    (Mouse, RECORDING, [550, 504, 586, 532]),
+    (PcSound, SOUND, [426, 90, 586, 118]),
+    (PcVolume, SOUND, [206, 158, 586, 182]),
+    (Mic, SOUND, [550, 226, 586, 254]),
+    (MicDevice, SOUND, [316, 266, 586, 294]),
+    (MicVolume, SOUND, [206, 334, 586, 358]),
+    (MicFile, SOUND, [550, 368, 586, 396]),
+    (OwnVolume, SOUND, [206, 470, 586, 494]),
     (RecordKey, HOTKEYS, [446, 90, 586, 118]),
     (SaveKey, HOTKEYS, [446, 130, 586, 158]),
-    (DiscordKey, HOTKEYS, [446, 170, 586, 198]),
-    (OnOffKey, HOTKEYS, [446, 244, 586, 272]),
-    (Startup, APP, [550, 90, 586, 118]),
+    (MicKey, HOTKEYS, [446, 170, 586, 198]),
+    (DiscordKey, HOTKEYS, [446, 210, 586, 238]),
+    (OnOffKey, HOTKEYS, [446, 284, 586, 312]),
+    (Startup, APP, [426, 90, 586, 118]),
     (Auto, APP, [550, 130, 586, 158]),
     (Browse, APP, [316, 204, 586, 232]),
-    (Storage, APP, [426, 244, 586, 272]),
-    (Recorders, APP, [446, 318, 586, 346]),
-    (Update, APP, [446, 392, 586, 420]),
+    (DesktopFolder, APP, [550, 244, 586, 272]),
+    (Storage, APP, [426, 284, 586, 312]),
+    (Recorders, APP, [446, 358, 586, 386]),
+    (Update, APP, [446, 432, 586, 460]),
     (Report, HELP, [446, 90, 586, 118]),
     (Log, HELP, [446, 130, 586, 158]),
+    (Donate, HELP, [446, 204, 586, 232]),
     (Folder, CLIPS, [398, 14, 488, 42]),
-    (Save, ALL, [508, 476, 600, 508]),
-    (Cancel, ALL, [420, 476, 500, 508]),
+    (Save, ALL, [508, 556, 600, 588]),
+    (Cancel, ALL, [420, 556, 500, 588]),
     (Minimize, ALL, [500, 10, 536, 46]),
     (Maximize, ALL, [536, 10, 572, 46]),
     (Close, ALL, [572, 10, 608, 46]),
@@ -211,11 +226,15 @@ fn about(item: Item) -> Option<&'static str> {
         Length => "How much of your game is saved when you press the save key. Longer takes more room.",
         Bitrate => "Higher looks sharper, but makes bigger files and takes more room.",
         Quality => "Quick choices for the bit rate above.",
+        Monitor => "The monitor that is recorded. Main monitor is the one chosen in Windows.",
         Resolution => "The size of the video. In-game keeps the size your game runs at.",
         Rate => "How smooth the video is, in pictures a second. 60 is good for most games.",
         Stretch => "Stretches the picture over the whole video, so there are no black bars.",
         Hevc => "Files are about a third smaller. Some players and editors can't open them.",
-        GameOnly => "Leaves Discord and music out of your clips while a game is open. You still hear them yourself.",
+        Mouse => "Shows the mouse in your clips. Turn it off if the mouse disappears in an old game.",
+        PcVolume => "How loud the game and other apps are in your clips. What you hear stays the same.",
+        DesktopFolder => "Puts clips made without a game in a folder named Desktop, instead of loose between your game folders.",
+        PcSound => "Game only leaves Discord and music out of your clips while a game is open. Off records just your microphone, if that is on. You still hear everything yourself.",
         Mic => "Adds your voice to your clips.",
         MicDevice => "The microphone that is recorded.",
         MicVolume => "How loud your voice is in your clips.",
@@ -224,12 +243,14 @@ fn about(item: Item) -> Option<&'static str> {
         RecordKey => "Records everything from the first press until you press it again.",
         SaveKey => "Saves what just happened, as far back as the replay length.",
         DiscordKey => "Makes a copy under 20 MB of your newest clip. Paste it in Discord with Ctrl+V.",
+        MicKey => "Leaves your voice out of your clips until you press it again. Works while Record microphone is on, on the Sound page.",
         OnOffKey => "Turns Crust itself on or off. It only keeps a replay while it is on.",
         Browse => "The folder for your clips. Click it to pick another one.",
         Storage => "RAM is best for most PCs. Drive needs less RAM, but writes to your drive all the time.",
-        Startup => "Opens Crust with Windows. It stays off until you turn it on or a game does.",
+        Startup => "Opens Crust with Windows. Turned on keeps a replay right away. Turned off waits until you or a game turns it on.",
         Report => "Opens a page on GitHub where you can write what happened, and shows the log so you can add it. Needs a free account.",
         Log => "What Crust did and what went wrong, with the time. Good to add when you report a bug.",
+        Donate => "Opens our Ko-fi page in your browser. Crust is free and stays free, so only if you want to.",
         Recorders => "Quits Medal, OBS and Overwolf (Outplayed), because two recorders at once cost more FPS. Finish your recordings in them first.",
         Auto => "Turns Crust on when a game opens, and off when it closes.",
         _ => return None,
@@ -274,7 +295,7 @@ impl Layout {
             Page(_) => [l, t, r, b],
             Save | Cancel => [l + dx, t + dy, r + dx, b + dy],
             // These get wider.
-            Length | Bitrate | MicDevice | MicVolume | OwnVolume | Browse => [l, t, r + dx, b],
+            Length | Bitrate | Monitor | MicDevice | MicVolume | PcVolume | OwnVolume | Browse => [l, t, r + dx, b],
             _ => [l + dx, t, r + dx, b],
         }
     }
@@ -285,7 +306,7 @@ impl Layout {
         match item {
             // There is a note in between.
             Bitrate => [l, t - 42, r - 80, t - 22],
-            Length | MicVolume | OwnVolume => [l, t - 24, r - 80, t - 4],
+            Length | MicVolume | PcVolume | OwnVolume => [l, t - 24, r - 80, t - 4],
             _ => [LEFT + INSET, t, l - 4, b],
         }
     }
@@ -325,11 +346,33 @@ struct Draft {
     config: Config,
     /// Ids and names, looked up when the page is opened.
     microphones: Vec<(String, String)>,
+    monitors: Vec<(String, String)>,
 }
 
 impl Draft {
     fn new(config: &Config) -> Self {
-        Draft { config: config.clone(), microphones: Vec::new() }
+        Draft { config: config.clone(), microphones: Vec::new(), monitors: Vec::new() }
+    }
+
+    /// What a list has to choose from, as ids and names, and the id it is now. The one chosen in Windows has no id.
+    fn choices(&self, item: Item) -> (Vec<(String, String)>, String) {
+        let c = &self.config;
+        let (first, list, current) = match item {
+            Rate => return (RATES.map(|n| (n.to_string(), format!("{n} FPS"))).into(), c.fps.to_string()),
+            Monitor => ("Main monitor", &self.monitors, &c.monitor),
+            _ => ("Windows default", &self.microphones, &c.mic_device),
+        };
+        let mut all = vec![(String::new(), first.to_string())];
+        all.extend(list.iter().cloned());
+        (all, current.clone())
+    }
+
+    fn choose(&mut self, item: Item, id: &str) {
+        match item {
+            Rate => self.config.fps = id.parse().unwrap_or(self.config.fps),
+            Monitor => self.config.monitor = id.into(),
+            _ => self.config.mic_device = id.into(),
+        }
     }
 
     /// Moves a value one step, for the arrow buttons and arrow keys.
@@ -347,21 +390,28 @@ impl Draft {
             // The game's own size has nothing to stretch.
             Stretch if c.video_size.is_some() => c.stretch = !c.stretch,
             Hevc => c.hevc = !c.hevc,
+            Mouse => c.mouse = !c.mouse,
+            DesktopFolder => c.desktop_folder = !c.desktop_folder,
             Storage => c.drive = up,
-            GameOnly => c.game_only = !c.game_only,
+            PcSound => {
+                let at = next(&[0, 1, 2], pc_sound(c), up);
+                (c.pc_sound, c.game_only) = (at < 2, at == 1);
+            }
             Mic => c.mic = !c.mic,
             MicFile if c.mic => c.mic_file = !c.mic_file,
             OwnVolume => {
                 c.own_volume = nudge(c.own_volume, 5).clamp(*config::OWN_VOLUMES.start(), *config::OWN_VOLUMES.end())
             }
-            Startup => c.autostart = !c.autostart,
-            Auto => c.auto_on_off = !c.auto_on_off,
-            MicDevice if c.mic => {
-                // The first choice is the one chosen in Windows.
-                let at = self.microphones.iter().position(|m| m.0 == c.mic_device).map_or(0, |n| n + 1);
-                let at = if up { (at + 1).min(self.microphones.len()) } else { at.saturating_sub(1) };
-                c.mic_device = if at == 0 { String::new() } else { self.microphones[at - 1].0.clone() };
+            Startup => {
+                let at = next(&[0, 1, 2], startup(c), up);
+                (c.autostart, c.autostart_on) = (at > 0, at == 2);
             }
+            PcVolume if c.pc_sound => {
+                c.pc_volume = nudge(c.pc_volume, 5).clamp(*config::PC_VOLUMES.start(), *config::PC_VOLUMES.end())
+            }
+            Auto => c.auto_on_off = !c.auto_on_off,
+            MicDevice if c.mic => c.mic_device = next_device(&self.microphones, &c.mic_device, up),
+            Monitor => c.monitor = next_device(&self.monitors, &c.monitor, up),
             MicVolume if c.mic => {
                 c.mic_volume = nudge(c.mic_volume, 5).clamp(*config::MIC_VOLUMES.start(), *config::MIC_VOLUMES.end())
             }
@@ -377,6 +427,7 @@ impl Draft {
             Length => self.config.replay_seconds = value(config::SECONDS).next_multiple_of(5).min(*config::SECONDS.end()),
             Bitrate => self.config.bitrate_mbps = value(BITRATES),
             MicVolume if self.config.mic => self.config.mic_volume = value(config::MIC_VOLUMES) / 5 * 5,
+            PcVolume if self.config.pc_sound => self.config.pc_volume = value(config::PC_VOLUMES) / 5 * 5,
             OwnVolume => self.config.own_volume = value(config::OWN_VOLUMES) / 5 * 5,
             _ => {}
         }
@@ -387,6 +438,7 @@ impl Draft {
         let (value, range) = match item {
             Length => (self.config.replay_seconds, config::SECONDS),
             MicVolume => (self.config.mic_volume, config::MIC_VOLUMES),
+            PcVolume => (self.config.pc_volume, config::PC_VOLUMES),
             OwnVolume => (self.config.own_volume, config::OWN_VOLUMES),
             _ => (self.config.bitrate_mbps, BITRATES),
         };
@@ -399,23 +451,50 @@ impl Draft {
             Length => format!("{}:{:02}", c.replay_seconds / 60, c.replay_seconds % 60),
             Bitrate => format!("{} Mbps", c.bitrate_mbps),
             MicDevice if c.mic_device.is_empty() => "Windows default".into(),
-            MicDevice => self.microphones.iter().find(|m| m.0 == c.mic_device).map_or("Not plugged in", |m| &m.1).into(),
+            MicDevice => device_name(&self.microphones, &c.mic_device),
+            Monitor if c.monitor.is_empty() => "Main monitor".into(),
+            Monitor => device_name(&self.monitors, &c.monitor),
             MicVolume => format!("{}%", c.mic_volume),
+            PcVolume => format!("{}%", c.pc_volume),
+            Startup => ["No", "Turned off", "Turned on"][startup(c)].into(),
             OwnVolume if c.own_volume == 0 => "Off".into(),
             OwnVolume => format!("{}%", c.own_volume),
             Quality => {
                 QUALITIES.iter().find(|q| q.0 == c.bitrate_mbps).map_or("Custom", |q| q.1).into()
             }
             Rate => format!("{} FPS", c.fps),
+            PcSound => ["Everything", "Game only", "Off"][pc_sound(c)].into(),
             Storage => if c.drive { "Drive" } else { "RAM" }.into(),
             Resolution => size_name(c.video_size),
             SaveKey => c.save_key.text.clone(),
             RecordKey => c.record_key.text.clone(),
             OnOffKey => c.on_off_key.text.clone(),
             DiscordKey => c.discord_key.text.clone(),
+            MicKey => c.mic_key.text.clone(),
             _ => String::new(),
         }
     }
+}
+
+/// The id of the next device in the list. The first choice, without an id, is the one chosen in Windows.
+fn next_device(list: &[(String, String)], current: &str, up: bool) -> String {
+    let at = list.iter().position(|d| d.0 == current).map_or(0, |n| n + 1);
+    let at = if up { (at + 1).min(list.len()) } else { at.saturating_sub(1) };
+    if at == 0 { String::new() } else { list[at - 1].0.clone() }
+}
+
+fn device_name(list: &[(String, String)], id: &str) -> String {
+    list.iter().find(|d| d.0 == id).map_or("Not plugged in", |d| &d.1).into()
+}
+
+/// Which of the choices for the sound of the PC is set.
+fn pc_sound(c: &Config) -> usize {
+    if !c.pc_sound { 2 } else { c.game_only as usize }
+}
+
+/// No, turned off or turned on.
+fn startup(c: &Config) -> usize {
+    if !c.autostart { 0 } else { 1 + c.autostart_on as usize }
 }
 
 /// Splits "VALORANT 2026-12-28 08-36-38" into the game and a friendly time. None for a renamed clip.
@@ -667,6 +746,9 @@ pub fn open(
             on_active: Box::new(on_active),
             on_done: Box::new(on_done),
         })));
+        if let Some(f) = form() {
+            f.look_for_monitors();
+        }
         let _ = ShowWindow(window, SW_SHOW);
         let _ = SetForegroundWindow(window);
     }
@@ -841,7 +923,11 @@ impl Painter<'_> {
     /// A name and value with a slider under them, and maybe a small note with its color in between.
     fn slider(&self, item: Item, name: &str, draft: &Draft, note: Option<(&str, u32)>) {
         let [l, t, r, b] = self.at.area(item);
-        let usable = item != MicVolume || draft.config.mic;
+        let usable = match item {
+            MicVolume => draft.config.mic,
+            PcVolume => draft.config.pc_sound,
+            _ => true,
+        };
         let (rgb, knob_rgb) = if usable { (TEXT, WHITE) } else { (DIM, DIM) };
         let name_area @ [_, top, ..] = self.at.name_area(item);
         self.text(name, name_area, PLAIN, rgb, DT_LEFT);
@@ -865,14 +951,22 @@ impl Painter<'_> {
 
     fn stepper(&self, item: Item, name: &str, draft: &Draft) {
         let [l, t, r, b] = self.at.area(item);
-        let usable = item != MicDevice || draft.config.mic;
-        let rgb = if usable { TEXT } else { DIM };
-        let arrows = if !usable { TRACK } else if self.hover(item) { WHITE } else { DIM };
-        self.name(item, name, rgb);
-        self.text(&draft.label(item), [l + 24, t, r - 24, b], PLAIN, rgb, CENTER | DT_END_ELLIPSIS);
+        let arrows = if self.hover(item) { WHITE } else { DIM };
+        self.name(item, name, TEXT);
+        self.text(&draft.label(item), [l + 24, t, r - 24, b], PLAIN, TEXT, CENTER | DT_END_ELLIPSIS);
         let y = (t + b) / 2;
         self.lines(&[(l + 20, y - 4), (l + 16, y), (l + 20, y + 4)], arrows);
         self.lines(&[(r - 6, y - 4), (r - 2, y), (r - 6, y + 4)], arrows);
+    }
+
+    /// Opens a list of choices.
+    fn dropdown(&self, item: Item, name: &str, usable: bool, draft: &Draft) {
+        let [l, t, r, b] = self.at.area(item);
+        let rgb = if usable { TEXT } else { DIM };
+        self.name(item, name, rgb);
+        self.text(&draft.label(item), [l, t, r - 20, b], PLAIN, rgb, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
+        let y = (t + b) / 2;
+        self.lines(&[(r - 10, y - 1), (r - 6, y + 3), (r - 2, y - 1)], if !usable { TRACK } else if self.hover(item) { WHITE } else { DIM });
     }
 
     fn switch(&self, item: Item, name: &str, usable: bool, on: bool) {
@@ -891,7 +985,13 @@ impl Painter<'_> {
     fn link(&self, item: Item, name: &str, value: &str) {
         self.name(item, name, TEXT);
         let listening = self.form.listening.get() == Some(item);
-        let (value, rgb) = if listening { ("Press the new keys", DIM) } else { (value, TEXT) };
+        let is_key = matches!(item, SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey);
+        let (value, rgb) = match () {
+            _ if listening => ("Press the new keys", DIM),
+            // People thought that the keys were fixed.
+            _ if is_key && self.hover(item) => ("Click to change", ACCENT),
+            _ => (value, TEXT),
+        };
         if item == Browse {
             self.text(value, self.at.area(item), PLAIN, if self.hover(item) { WHITE } else { ACCENT }, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS);
         } else {
@@ -1190,24 +1290,30 @@ impl Painter<'_> {
                 self.slider(Length, "Replay length", &draft, None);
                 self.slider(Bitrate, "Bit rate", &draft, Some((&ram, rgb)));
                 self.stepper(Quality, "Quality", &draft);
+                self.dropdown(Monitor, "Monitor", true, &draft);
                 self.stepper(Resolution, "Resolution", &draft);
-                self.stepper(Rate, "Frame rate", &draft);
+                self.dropdown(Rate, "Frame rate", true, &draft);
                 // The game's own size has nothing to stretch.
                 let usable = draft.config.video_size.is_some();
                 self.switch(Stretch, "Stretch to fill", usable, usable && draft.config.stretch);
                 self.switch(Hevc, "Smaller video (HEVC)", true, draft.config.hevc);
+                self.switch(Mouse, "Show the mouse", true, draft.config.mouse);
             }
             SOUND => {
-                self.switch(GameOnly, "Game sound only", true, draft.config.game_only);
-                self.switch(Mic, "Record microphone", true, draft.config.mic);
-                self.stepper(MicDevice, "Input", &draft);
-                self.slider(MicVolume, "Volume", &draft, None);
+                self.stepper(PcSound, "Sound to record", &draft);
+                self.slider(PcVolume, "Game volume", &draft, None);
+                let muted = draft.config.mic && self.form.original.borrow().mic && MUTED.load(Ordering::Relaxed);
+                self.switch(Mic, if muted { "Record microphone (off by hotkey)" } else { "Record microphone" }, true, draft.config.mic);
+                self.dropdown(MicDevice, "Input", draft.config.mic, &draft);
+                self.slider(MicVolume, "Microphone volume", &draft, None);
                 self.switch(MicFile, "Separate file", draft.config.mic, draft.config.mic && draft.config.mic_file);
                 self.slider(OwnVolume, "Notification sounds", &draft, None);
             }
             HOTKEYS => {
+                self.text("Click a key to change it", [LEFT + 100, 60, right - 2, 80], SMALL, TEXT, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                 self.link(RecordKey, "Start or stop recording", &draft.label(RecordKey));
                 self.link(SaveKey, "Save replay", &draft.label(SaveKey));
+                self.link(MicKey, "Turn microphone on or off", &draft.label(MicKey));
                 self.link(DiscordKey, "Copy last clip for Discord", &draft.label(DiscordKey));
                 self.link(OnOffKey, "Turn on or off", &draft.label(OnOffKey));
             }
@@ -1215,15 +1321,17 @@ impl Painter<'_> {
                 self.recorders();
                 self.link(Browse, "Save to", &draft.config.output.display().to_string());
                 self.stepper(Storage, "Keep replay in", &draft);
-                self.switch(Startup, "Start with Windows", true, draft.config.autostart);
+                self.switch(DesktopFolder, "Own folder for desktop clips", true, draft.config.desktop_folder);
+                self.stepper(Startup, "Start with Windows", &draft);
                 self.switch(Auto, "Turn on and off with games", true, draft.config.auto_on_off);
                 self.update();
             }
             HELP => {
                 self.link(Report, "Report a bug", "Open GitHub");
                 self.link(Log, "Log file", "Show in folder");
+                self.link(Donate, "Like Crust?", "Donate");
                 let thanks = "Thank you for helping us make Crust better. We appreciate every report, even a small one.";
-                self.text(thanks, [LEFT + 2, 174, right, 210], SMALL, DIM, DT_WORDBREAK);
+                self.text(thanks, [LEFT + 2, 248, right, 284], SMALL, DIM, DT_WORDBREAK);
             }
             _ => {}
         }
@@ -1351,6 +1459,31 @@ impl Form {
 
     fn look_for_microphones(&self) {
         self.draft.borrow_mut().microphones = crate::audio::microphones().unwrap_or_default();
+    }
+
+    fn look_for_monitors(&self) {
+        self.draft.borrow_mut().monitors = crate::screens::all().into_iter().map(|s| (s.id, s.name)).collect();
+    }
+
+    /// Lets the user pick from a list under it.
+    fn choose(&self, item: Item) {
+        match item {
+            Monitor => self.look_for_monitors(),
+            MicDevice => self.look_for_microphones(),
+            _ => {}
+        }
+        let [l, t, r, b] = self.layout().area(item).map(|n| n * self.dpi / 96);
+        let mut corner = POINT { x: l, y: t };
+        let _ = unsafe { ClientToScreen(self.window, &mut corner) };
+        let under = RECT { left: corner.x, top: corner.y, right: corner.x + r - l, bottom: corner.y + b - t + 3 * self.dpi / 96 };
+        let (all, current) = self.draft.borrow().choices(item);
+        let mark = |id: &str| if *id == current { "\u{2713}" } else { "" }.to_string();
+        let entries: Vec<_> = all.iter().enumerate().map(|(n, (id, name))| (n + 1, name.clone(), mark(id))).collect();
+        // Messages of this window go on meanwhile, so nothing may be borrowed here.
+        let picked = crate::menu::show(&entries, Some(under)).unwrap_or_else(|| crate::windows_menu(self.window, &entries));
+        if picked > 0 {
+            self.draft.borrow_mut().choose(item, &all[picked - 1].0);
+        }
     }
 
     fn look_for_others(&self) {
@@ -1604,13 +1737,13 @@ impl Form {
             self.deleting.set(None);
         }
         match hit {
-            Some((item @ (Length | Bitrate | MicVolume | OwnVolume), _)) => {
+            Some((item @ (Length | Bitrate | MicVolume | PcVolume | OwnVolume), _)) => {
                 self.dragging.set(Some(item));
                 let track = self.layout().track(item);
                 self.draft.borrow_mut().slide(item, x, track);
                 unsafe { SetCapture(self.window) };
             }
-            Some((item @ (Quality | Resolution | Rate | Storage | MicDevice), [l, _, r, _])) => {
+            Some((item @ (Quality | Resolution | Storage | PcSound | Startup), [l, _, r, _])) => {
                 self.draft.borrow_mut().step(item, x > (l + r) / 2);
             }
             Some((item, _)) => self.press(item),
@@ -1692,6 +1825,9 @@ impl Form {
             Save => self.save(),
             Page(n) => {
                 self.page.set(n);
+                if n == RECORDING {
+                    self.look_for_monitors();
+                }
                 if n == SOUND {
                     self.look_for_microphones();
                 }
@@ -1725,14 +1861,17 @@ impl Form {
                     self.draft.borrow_mut().config.output = folder;
                 }
             }
-            SaveKey | RecordKey | OnOffKey | DiscordKey => {
+            SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey => {
                 self.error.borrow_mut().clear();
                 self.listening.set(Some(item));
             }
+            MicDevice if !self.draft.borrow().config.mic => {}
+            Rate | Monitor | MicDevice => self.choose(item),
             Recorders => self.close_others(),
             Update => self.update(),
             Report => crate::report::open_page(),
             Log => crate::report::show_log(),
+            Donate => crate::open("https://ko-fi.com/kleowo".as_ref()),
             _ => self.draft.borrow_mut().step(item, true),
         }
         self.redraw();
@@ -1765,10 +1904,10 @@ impl Form {
                     self.scroll_to(layout.scroll + by);
                 }
             }
-            (VK_LEFT | VK_RIGHT, Some(item @ (Length | Quality | Resolution | Rate | Bitrate | MicVolume | OwnVolume | MicDevice | Storage))) => {
+            (VK_LEFT | VK_RIGHT, Some(item @ (Length | Quality | Monitor | Resolution | Rate | Bitrate | MicVolume | PcVolume | OwnVolume | MicDevice | Storage | PcSound | Startup))) => {
                 self.draft.borrow_mut().step(item, vk == VK_RIGHT)
             }
-            (VK_SPACE | VK_RETURN, Some(item @ (Page(_) | Stretch | Hevc | GameOnly | Mic | MicFile | Startup | Auto | SaveKey | RecordKey | OnOffKey | DiscordKey | Browse | Recorders | Update | Report | Log | Play(_) | ForDiscord(_) | Delete(_) | DeleteCopy(_) | Folder | Cancel | Minimize | Maximize | Close | Save))) => {
+            (VK_SPACE | VK_RETURN, Some(item @ (Page(_) | Rate | Monitor | MicDevice | Stretch | Hevc | Mouse | Mic | MicFile | DesktopFolder | Auto | SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey | Browse | Recorders | Update | Report | Log | Donate | Play(_) | ForDiscord(_) | Delete(_) | DeleteCopy(_) | Folder | Cancel | Minimize | Maximize | Close | Save))) => {
                 return self.press(item);
             }
             (VK_RETURN, _) => return self.save(),
@@ -1786,14 +1925,16 @@ impl Form {
         if vk != VK_ESCAPE {
             match config::hotkey_from(bit(VK_MENU, 1) | bit(VK_CONTROL, 2) | bit(VK_SHIFT, 4), vk.0 as u32) {
                 Ok(key) => {
+                    let warning = if key.takes_a_key() { format!("Crust takes {} for itself now. It won't work in games or for typing.", key.text) } else { String::new() };
                     let mut draft = self.draft.borrow_mut();
                     *match item {
                         SaveKey => &mut draft.config.save_key,
                         RecordKey => &mut draft.config.record_key,
                         DiscordKey => &mut draft.config.discord_key,
+                        MicKey => &mut draft.config.mic_key,
                         _ => &mut draft.config.on_off_key,
                     } = key;
-                    self.error.borrow_mut().clear();
+                    *self.error.borrow_mut() = warning;
                 }
                 // Keep listening, so another key can be tried right away.
                 Err(e) => {
@@ -1809,11 +1950,12 @@ impl Form {
     fn check(&self, c: &Config) -> std::result::Result<(), String> {
         // An error is shown on the page where it can be fixed.
         let page = self.page.replace(HOTKEYS);
-        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key];
+        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key, &c.mic_key];
         if (1..keys.len()).any(|i| keys[..i].contains(&keys[i])) {
             return Err("The hotkeys must be different from each other.".into());
         }
-        for Hotkey { text, modifiers, vk } in keys {
+        // The last one is not taken without a microphone.
+        for Hotkey { text, modifiers, vk } in keys.into_iter().take(if c.mic { 5 } else { 4 }) {
             // The app's own hotkeys are off while this window is open, so a failure means another app.
             unsafe {
                 RegisterHotKey(Some(self.window), 1, HOT_KEY_MODIFIERS(*modifiers), *vk)
@@ -1836,6 +1978,8 @@ impl Form {
         if let Some(size) = self.new_size(&config) {
             config.window_size = size;
         }
+        // The hotkey may have changed it meanwhile. One that was just turned on should be heard.
+        config.mic_muted = self.original.borrow().mic && MUTED.load(Ordering::Relaxed);
         match self.check(&config).and_then(|()| config::save(&self.file, &config)) {
             // The window stays open, so more can be changed.
             Ok(()) => {
@@ -1965,7 +2109,11 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
         WM_ACTIVATE => {
             let active = wparam.0 & 0xFFFF != 0;
             (f.on_active)(active);
-            // A microphone may have been plugged in meanwhile.
+            // Something may have been plugged in meanwhile.
+            if active && f.page.get() == RECORDING {
+                f.look_for_monitors();
+                f.redraw();
+            }
             if active && f.page.get() == SOUND {
                 f.look_for_microphones();
                 f.redraw();
@@ -2089,12 +2237,17 @@ mod tests {
             replay_seconds: 60,
             bitrate_mbps: 26,
             fps: 60,
+            monitor: String::new(),
             video_size: Some((1920, 1080)),
             stretch: true,
             hevc: false,
+            mouse: true,
             drive: false,
+            pc_sound: true,
             game_only: false,
+            pc_volume: 100,
             mic: false,
+            mic_muted: false,
             mic_volume: 100,
             mic_device: String::new(),
             mic_file: false,
@@ -2103,10 +2256,13 @@ mod tests {
             record_key: key(0x78),
             on_off_key: key(0x77),
             discord_key: key(0x76),
+            mic_key: key(0x75),
             autostart: false,
+            autostart_on: false,
             auto_on_off: false,
             output: "X:\\clips".into(),
-            window_size: (620, 528),
+            desktop_folder: false,
+            window_size: (620, 608),
         })
     }
 
@@ -2186,6 +2342,49 @@ mod tests {
     }
 
     #[test]
+    fn pc_sound_goes_from_everything_to_off() {
+        let mut d = draft();
+        let seen = [true, true, true, false, false, false].map(|up| {
+            d.step(PcSound, up);
+            (d.label(PcSound), d.config.pc_sound, d.config.game_only)
+        });
+        let [all, game, off] = [("Everything".into(), true, false), ("Game only".into(), true, true), ("Off".into(), false, false)];
+        assert_eq!(seen, [game.clone(), off.clone(), off, game, all.clone(), all]);
+    }
+
+    #[test]
+    fn windows_can_start_it_on_or_off() {
+        let mut d = draft();
+        let seen = [true, true, true, false, false, false].map(|up| {
+            d.step(Startup, up);
+            (d.label(Startup), d.config.autostart, d.config.autostart_on)
+        });
+        let [no, off, on] = [("No".into(), false, false), ("Turned off".into(), true, false), ("Turned on".into(), true, true)];
+        assert_eq!(seen, [off.clone(), on.clone(), on, off, no.clone(), no]);
+        d.config.pc_sound = false;
+        d.slide(PcVolume, 0, (0, 100));
+        assert_eq!(d.label(PcVolume), "100%", "nothing is recorded");
+        d.config.pc_sound = true;
+        d.slide(PcVolume, 9999, (0, 100));
+        assert_eq!(d.label(PcVolume), "200%");
+    }
+
+    #[test]
+    fn lists_start_with_the_one_chosen_in_windows() {
+        let mut d = draft();
+        d.monitors = vec![("1".into(), "One".into())];
+        let (all, current) = d.choices(Monitor);
+        assert_eq!(all, [("", "Main monitor"), ("1", "One")].map(|(id, name)| (id.into(), name.into())));
+        assert_eq!(current, "");
+        d.choose(Monitor, "1");
+        assert_eq!((d.label(Monitor), d.label(MicDevice)), ("One".into(), "Windows default".into()));
+        assert_eq!(d.choices(MicDevice).0.len(), 1);
+        assert_eq!(d.choices(Rate).1, "60");
+        d.choose(Rate, "45");
+        assert_eq!((d.config.fps, d.label(Rate)), (45, "45 FPS".into()));
+    }
+
+    #[test]
     fn microphone_volume_needs_the_microphone_on() {
         let mut d = draft();
         d.slide(MicVolume, 9999, (0, 100));
@@ -2204,7 +2403,7 @@ mod tests {
 
     #[test]
     fn controls_do_not_overlap() {
-        for (width, height) in [MIN, (WIDTH, HEIGHT), (751, 528), (1100, 900), (2560, 1400)] {
+        for (width, height) in [MIN, (WIDTH, HEIGHT), (751, 608), (1100, 900), (2560, 1400)] {
             let at = Layout { width, height, ..NORMAL };
             let mut items: Vec<_> = ITEMS.iter().map(|(i, p, _)| (*i, *p, at.area(*i))).collect();
             // The icons are on top of their own card, so the cards are checked apart.

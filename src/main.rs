@@ -4,6 +4,7 @@ mod audio;
 mod buffer;
 mod config;
 mod drive;
+mod duplicate;
 mod encoder;
 mod game;
 mod glass;
@@ -14,6 +15,7 @@ mod others;
 mod popup;
 mod report;
 mod scale;
+mod screens;
 mod settings;
 mod small;
 mod sound;
@@ -61,6 +63,7 @@ const QUIT: usize = 5;
 const ON_OFF: usize = 6;
 const SMALL: usize = 7;
 const UPDATE: usize = 8;
+const MIC: usize = 9;
 /// The timer that gives back start-up memory.
 const TRIM: usize = 2;
 /// The timer that looks for a new version: right after the start, then every hour, in case it was not possible before.
@@ -191,6 +194,7 @@ impl App {
         match self.playing().and_then(|g| g.name()) {
             Some(name) if kind == "Replay" => (folder.join(&name), name),
             Some(name) => (folder.join(&name), format!("{name} {}", kind.to_lowercase())),
+            None if self.config.desktop_folder => (folder.join("Desktop"), kind.into()),
             None => (folder.clone(), kind.into()),
         }
     }
@@ -233,6 +237,8 @@ impl App {
             self.saving("Saving recording");
         } else {
             self.recording = true;
+            let volume = self.config.own_volume;
+            std::thread::spawn(move || sound::play(sound::ON, volume));
             let (sender, events) = mpsc::channel();
             self.shared.lock().unwrap().start_recording(sender);
             let (folder, kind) = self.place("Recording");
@@ -254,6 +260,23 @@ impl App {
         self.tray(NIM_MODIFY, None);
     }
 
+    /// Leaves the microphone out, or adds it again. The replay goes on.
+    fn toggle_mic(&mut self) {
+        let muted = !self.config.mic_muted;
+        self.config.mic_muted = muted;
+        audio::MUTED.store(muted, Ordering::Relaxed);
+        let volume = self.config.own_volume;
+        std::thread::spawn(move || sound::play(if muted { sound::OFF } else { sound::ON }, volume));
+        if muted { toast::show("Microphone is off", Look::Off, None) } else { toast::show("Microphone is on", Look::On, None) };
+        self.tray(NIM_MODIFY, None);
+        // Kept, or a voice could be in clips again after a restart without the user knowing.
+        let file = config::file(&app_folder());
+        let saved = config::load(&file, false).and_then(|c| config::save(&file, &Config { mic_muted: muted, ..c }));
+        if let Err(e) = saved {
+            log(&format!("Microphone key: {e}"));
+        }
+    }
+
     fn finish_files(&mut self) {
         self.recording = false;
         self.shared.lock().unwrap().stop_recording();
@@ -269,9 +292,12 @@ impl App {
                 *slot = c;
             }
         }
+        let muted = self.config.mic && self.config.mic_muted;
         let (icon, tip) = match (self.on, self.recording) {
             (false, _) => (2, "Crust: off"),
+            (true, true) if muted => (0, "Crust: recording, microphone off"),
             (true, true) => (0, "Crust: recording"),
+            (true, false) if muted => (1, "Crust: on, microphone off"),
             (true, false) => (1, "Crust: on"),
         };
         let mut data = NOTIFYICONDATAW {
@@ -333,11 +359,16 @@ fn menu_command(window: HWND) -> usize {
         let c = &a.config;
         (a.on, a.recording, c.save_key.text.clone(), c.record_key.text.clone(), c.on_off_key.text.clone(), c.discord_key.text.clone())
     });
+    let mic = APP.with_borrow(|a| a.as_ref().map(|a| a.config.clone()).filter(|c| c.mic));
     let entry = |id: usize, text: &str, key: &str| (id, text.to_string(), key.to_string());
     let line = || entry(0, "", "");
     let mut entries = vec![entry(ON_OFF, if on { "Turn off" } else { "Turn on" }, &on_off_key), line()];
     if on {
-        entries.extend([entry(SAVE, "Save replay", &save_key), entry(RECORD, if recording { "Stop recording" } else { "Start recording" }, &record_key), line()]);
+        entries.extend([entry(SAVE, "Save replay", &save_key), entry(RECORD, if recording { "Stop recording" } else { "Start recording" }, &record_key)]);
+        if let Some(c) = mic {
+            entries.push(entry(MIC, if c.mic_muted { "Turn microphone on" } else { "Turn microphone off" }, &c.mic_key.text));
+        }
+        entries.push(line());
     }
     entries.extend([
         entry(SMALL, "Copy last clip for Discord", &discord_key),
@@ -345,11 +376,11 @@ fn menu_command(window: HWND) -> usize {
         entry(SETTINGS, "Settings", ""),
         entry(QUIT, "Quit", ""),
     ]);
-    menu::show(&entries).unwrap_or_else(|| windows_menu(window, &entries))
+    menu::show(&entries, None).unwrap_or_else(|| windows_menu(window, &entries))
 }
 
 /// For Windows 10, and when the user turned transparency off.
-fn windows_menu(window: HWND, entries: &[menu::Entry]) -> usize {
+pub fn windows_menu(window: HWND, entries: &[menu::Entry]) -> usize {
     unsafe {
         let Ok(menu) = CreatePopupMenu() else { return 0 };
         for (id, text, key) in entries {
@@ -379,15 +410,16 @@ fn has_no_chip() -> bool {
 }
 
 fn unregister_hotkeys(window: HWND) {
-    for id in [SAVE, RECORD, ON_OFF, SMALL] {
+    for id in [SAVE, RECORD, ON_OFF, SMALL, MIC] {
         let _ = unsafe { UnregisterHotKey(Some(window), id as i32) };
     }
 }
 
 fn register_hotkeys(window: Window, on: bool, config: &Config) {
     unregister_hotkeys(window.0);
-    let keys = [(ON_OFF, &config.on_off_key), (SMALL, &config.discord_key), (SAVE, &config.save_key), (RECORD, &config.record_key)];
-    for (id, key) in keys.into_iter().take(if on { 4 } else { 2 }) {
+    let keys = [(ON_OFF, &config.on_off_key), (SMALL, &config.discord_key), (SAVE, &config.save_key), (RECORD, &config.record_key), (MIC, &config.mic_key)];
+    let count = if !on { 2 } else if config.mic { 5 } else { 4 };
+    for (id, key) in keys.into_iter().take(count) {
         let modifiers = HOT_KEY_MODIFIERS(key.modifiers) | MOD_NOREPEAT;
         if unsafe { RegisterHotKey(Some(window.0), id as i32, modifiers, key.vk) }.is_err() {
             window.notify(Notice {
@@ -412,7 +444,7 @@ fn open_settings() {
     let done = |saved: bool| {
         let _ = unsafe { PostMessageW(Some(WINDOW.get()), WM_SETTINGS_DONE, WPARAM(saved as usize), LPARAM(0)) };
     };
-    if let Err(e) = settings::open(&app_folder().join("config.txt"), &config, active, done) {
+    if let Err(e) = settings::open(&config::file(&app_folder()), &config, active, done) {
         log(&format!("Settings window: {}", e.message()));
         done(false);
     }
@@ -486,13 +518,13 @@ fn watch(window: HWND) {
 }
 
 /// Written on every start, so it is still right after the app was moved.
-fn set_autostart(on: bool) {
+fn set_autostart(on: bool, turned_on: bool) {
     let (key, name) = (w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("Crust"));
     unsafe {
         if !on {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name);
         } else if let Ok(app) = std::env::current_exe() {
-            let command = HSTRING::from(format!("\"{}\" off", app.display()));
+            let command = HSTRING::from(format!("\"{}\" {}", app.display(), if turned_on { "on" } else { "off" }));
             let bytes = (command.len() + 1) as u32 * 2;
             if RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ.0, Some(command.as_ptr() as _), bytes).is_err() {
                 log("Could not set Start with Windows");
@@ -506,6 +538,7 @@ fn command(window: HWND, id: usize) {
     match id {
         SAVE => APP.with_borrow_mut(|a| a.as_mut().unwrap().save_replay()),
         RECORD => APP.with_borrow_mut(|a| a.as_mut().unwrap().toggle_recording()),
+        MIC => APP.with_borrow_mut(|a| a.as_mut().unwrap().toggle_mic()),
         FOLDER => {
             let folder = APP.with_borrow(|a| a.as_ref().unwrap().config.output.clone());
             let _ = std::fs::create_dir_all(&folder);
@@ -602,8 +635,9 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         if on {
             MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(text)?;
         }
-        let config = config::load(&app_folder().join("config.txt"), on && has_no_chip())?;
-        set_autostart(config.autostart);
+        let config = config::load(&config::file(&app_folder()), on && has_no_chip())?;
+        set_autostart(config.autostart, config.autostart_on);
+        audio::MUTED.store(config.mic_muted, Ordering::Relaxed);
         // On its own, because a sleeping drive takes seconds to wake up.
         let folder = config.output.clone();
         std::thread::spawn(move || small::clean_up(&folder));
@@ -739,7 +773,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
 fn start() -> std::result::Result<(), String> {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if arguments.first().is_some_and(|a| a == "small") {
-        let config = config::load(&app_folder().join("config.txt"), false)?;
+        let config = config::load(&config::file(&app_folder()), false)?;
         small::run(&config.output, config.own_volume, arguments.get(1).map(Into::into));
         return Ok(());
     }
@@ -769,7 +803,7 @@ fn start() -> std::result::Result<(), String> {
     // Opened by the user, not turned on or off by the process before this one, which tells it by itself.
     let updated = arguments.get(2).is_some_and(|a| a == "updated");
     let mut opened = arguments.is_empty() || updated;
-    // Windows starts it with only "off". Turning it on or off gives two arguments.
+    // Windows starts it with only "on" or "off". Turning it on or off gives two arguments.
     FRESH.store(arguments.len() < 2, Ordering::Relaxed);
     if updated {
         toast::show("Crust is updated", if on { Look::On } else { Look::Off }, None);
@@ -795,7 +829,7 @@ fn start() -> std::result::Result<(), String> {
             }
             start_again(&[if on { "off" } else { "on" }, &SKIP.get().to_string()])?;
             let toast = if on { toast::show("Crust is off", Look::Off, None) } else { toast::show("Crust is on", Look::On, None) };
-            let volume = config::load(&app_folder().join("config.txt"), false).map_or(100, |c| c.own_volume);
+            let volume = config::load(&config::file(&app_folder()), false).map_or(100, |c| c.own_volume);
             sound::play(if on { sound::OFF } else { sound::ON }, volume);
             let _ = toast.join();
             return Ok(());

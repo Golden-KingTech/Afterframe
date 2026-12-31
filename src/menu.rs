@@ -1,4 +1,4 @@
-//! The menu of the tray icon, on the same glass as the settings.
+//! The menu of the tray icon and the lists in the settings, on the same glass as the settings.
 
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -28,10 +28,10 @@ const WM_MOUSELEAVE: u32 = 0x02A3;
 /// The user went to another window.
 const WM_LEFT: u32 = WM_APP;
 
-/// Shows it at the mouse until the user picks something, and returns that, or 0.
+/// Shows it at the mouse, or under a box on the screen and at least as wide, until the user picks something, and returns that, or 0.
 /// None when Windows can't make glass. The normal menu of Windows does the job then.
-pub fn show(entries: &[Entry]) -> Option<usize> {
-    unsafe { run(entries) }.unwrap_or_else(|e| {
+pub fn show(entries: &[Entry], under: Option<RECT>) -> Option<usize> {
+    unsafe { run(entries, under) }.unwrap_or_else(|e| {
         crate::log(&format!("Menu: {}", e.message()));
         None
     })
@@ -46,10 +46,12 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
     }
 }
 
-unsafe fn run(entries: &[Entry]) -> Result<Option<usize>> {
+unsafe fn run(entries: &[Entry], under: Option<RECT>) -> Result<Option<usize>> {
     unsafe {
         let class = w!("CrustMenu");
-        if FindWindowW(class, PCWSTR::null()).is_ok() {
+        // Clicked again: the open one goes away.
+        if let Ok(open) = FindWindowW(class, PCWSTR::null()) {
+            let _ = PostMessageW(Some(open), WM_LEFT, WPARAM(0), LPARAM(0));
             return Ok(Some(0));
         }
         let instance: HINSTANCE = GetModuleHandleW(None)?.into();
@@ -70,7 +72,7 @@ unsafe fn run(entries: &[Entry]) -> Result<Option<usize>> {
             let font = CreateFontW(
                 -14 * dpi / 96, 0, 0, 0, FW_NORMAL.0 as i32, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, 0, w!("Segoe UI"),
             );
-            result = Menu { window, entries, dpi, font, width: 0 }.talk().map(Some);
+            result = Menu { window, entries, under, dpi, font, width: 0 }.talk().map(Some);
             let _ = DeleteObject(font.into());
             GdiplusShutdown(gdi_plus);
         }
@@ -82,6 +84,7 @@ unsafe fn run(entries: &[Entry]) -> Result<Option<usize>> {
 struct Menu<'a> {
     window: HWND,
     entries: &'a [Entry],
+    under: Option<RECT>,
     dpi: i32,
     font: HFONT,
     width: i32,
@@ -118,14 +121,19 @@ impl Menu<'_> {
             let (text, key) = (widest(|e| &e.1), widest(|e| &e.2));
             SelectObject(dc, old);
             let _ = DeleteDC(dc);
-            self.width = text + key + self.px(2 * (EDGE + INSET) + 36);
+            self.width = (text + key + self.px(2 * (EDGE + INSET) + 36)).max(self.under.map_or(0, |b| b.right - b.left));
 
             let (rows, height) = self.rows();
             let mut mouse = POINT::default();
-            GetCursorPos(&mut mouse)?;
+            match self.under {
+                Some(b) => mouse = POINT { x: b.right - 1, y: b.bottom - 1 },
+                None => GetCursorPos(&mut mouse)?,
+            }
             let mut screen = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
             let _ = GetMonitorInfoW(MonitorFromPoint(mouse, MONITOR_DEFAULTTONEAREST), &mut screen);
-            let (x, y) = place(mouse, (self.width, height), screen.rcWork, self.px(AWAY));
+            // At the mouse is under a box without a size. The right edges of a box and its list are in line.
+            let near = self.under.unwrap_or(RECT { left: mouse.x, top: mouse.y, right: mouse.x + self.width, bottom: mouse.y });
+            let (x, y) = place(near, (self.width, height), screen.rcWork, self.px(AWAY));
             SetWindowPos(self.window, None, x, y, self.width, height, SWP_NOZORDER | SWP_NOACTIVATE)?;
             let _ = ShowWindow(self.window, SW_SHOW);
             // Leaving it closes it, and that needs it to be in front first.
@@ -231,11 +239,11 @@ impl Menu<'_> {
     }
 }
 
-/// Below and right of the mouse, or above it when there is no room, and never over an edge.
-fn place(mouse: POINT, (width, height): (i32, i32), screen: RECT, away: i32) -> (i32, i32) {
-    let y = if mouse.y + height > screen.bottom - away { mouse.y - height } else { mouse.y };
+/// Below the box, or above it when there is no room, and never over an edge.
+fn place(near: RECT, (width, height): (i32, i32), screen: RECT, away: i32) -> (i32, i32) {
+    let y = if near.bottom + height > screen.bottom - away { near.top - height } else { near.bottom };
     let within = |n: i32, least: i32, most: i32| n.min(most - away).max(least + away);
-    (within(mouse.x, screen.left, screen.right - width), within(y, screen.top, screen.bottom - height))
+    (within(near.right - width, screen.left, screen.right - width), within(y, screen.top, screen.bottom - height))
 }
 
 /// The entry the arrow keys go to.
@@ -252,11 +260,13 @@ mod tests {
     #[test]
     fn stays_on_the_screen() {
         let screen = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
-        let at = |x, y| place(POINT { x, y }, (250, 200), screen, 8);
+        let at = |x, y| place(RECT { left: x, top: y, right: x + 250, bottom: y }, (250, 200), screen, 8);
         assert_eq!(at(100, 100), (100, 100));
         assert_eq!(at(1800, 1060), (1662, 832), "at the clock, above the taskbar");
         assert_eq!(at(1800, 900), (1662, 700), "in the box with hidden icons");
         assert_eq!(at(0, 0), (8, 8));
+        let under = |top| place(RECT { left: 300, top, right: 600, bottom: top + 28 }, (400, 200), screen, 8);
+        assert_eq!((under(100), under(900)), ((200, 128), (200, 700)), "a list wider than its box");
     }
 
     #[test]

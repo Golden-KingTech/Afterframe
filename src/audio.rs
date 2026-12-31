@@ -25,6 +25,9 @@ struct Timeline {
     frames: i64,
 }
 
+/// Set with a hotkey, to leave the microphone out for a while without starting over.
+pub static MUTED: AtomicBool = AtomicBool::new(false);
+
 const DRIFT: i64 = SECOND / 25;
 
 /// Some sound devices stamp packets up to 200 ms in the future, which would put sound behind the
@@ -81,9 +84,10 @@ impl Timeline {
 /// Collects what the PC plays and the microphone, mixed or apart.
 pub fn run(shared: &Shared, config: &Config, stop: &AtomicBool, report: impl Fn(&str)) {
     let mut game = Track::new(eRender, String::new());
+    game.off = !config.pc_sound;
     game.game_only = config.game_only;
     let mut voice = config.mic.then(|| Track::new(eCapture, config.mic_device.clone()));
-    if config.game_only {
+    if config.pc_sound && config.game_only {
         // A busy game must not make this late, see `wait`.
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST) };
     }
@@ -100,15 +104,16 @@ pub fn run(shared: &Shared, config: &Config, stop: &AtomicBool, report: impl Fn(
             if voice.as_ref().is_some_and(|v| end(p) > v.timeline.next()) {
                 break;
             }
-            let p = game.packets.pop_front().unwrap();
+            let p = louder(game.packets.pop_front().unwrap(), config.pc_volume);
+            let volume = if MUTED.load(Ordering::Relaxed) { 0 } else { config.mic_volume };
             let sound = match &mut voice {
                 None => (p, None),
                 Some(v) if config.mic_file => {
                     let silence = Packet { data: vec![0; p.data.len()].into(), ..p };
-                    let mic = mix(silence, &mut v.packets, config.mic_volume);
+                    let mic = mix(silence, &mut v.packets, volume);
                     (p, Some(mic))
                 }
-                Some(v) => (mix(p, &mut v.packets, config.mic_volume), None),
+                Some(v) => (mix(p, &mut v.packets, volume), None),
             };
             shared.lock().unwrap().push_audio(sound);
         }
@@ -117,6 +122,19 @@ pub fn run(shared: &Shared, config: &Config, stop: &AtomicBool, report: impl Fn(
 
 fn end(p: &Packet) -> i64 {
     p.pts + p.data.len() as i64 / BLOCK * SECOND / RATE
+}
+
+/// `volume` is in percent.
+fn louder(p: Packet, volume: u32) -> Packet {
+    if volume == 100 {
+        return p;
+    }
+    let mut data = p.data.to_vec();
+    for a in data.chunks_exact_mut(2) {
+        let sound = i16::from_le_bytes([a[0], a[1]]) as i32 * volume as i32 / 100;
+        a.copy_from_slice(&(sound.clamp(i16::MIN as i32, i16::MAX as i32) as i16).to_le_bytes());
+    }
+    Packet { data: data.into(), ..p }
 }
 
 /// Adds the microphone to a piece of game sound, and drops the microphone packets that are used up.
@@ -146,6 +164,8 @@ struct Track {
     kind: EDataFlow,
     /// The id of a device, or empty for the default one.
     wanted: String,
+    /// Stays silent and opens no device. The microphone still needs its clock.
+    off: bool,
     /// Records only the game instead of the device, as long as one is running.
     game_only: bool,
     game: Option<Game>,
@@ -162,6 +182,7 @@ impl Track {
         Track {
             kind,
             wanted,
+            off: false,
             game_only: false,
             game: None,
             timeline: Timeline { start: now(), frames: 0 },
@@ -188,7 +209,7 @@ impl Track {
 
     /// Returns an error once, when it is a new one.
     fn poll(&mut self) -> Option<String> {
-        let result = self.read();
+        let result = if self.off { Ok(()) } else { self.read() };
         self.timeline.idle(now(), &mut |p| self.packets.push_back(p));
         // No device, or it was unplugged. The track goes on in silence, and it is tried again.
         let error = result.err()?.message();
@@ -436,7 +457,17 @@ mod tests {
         assert_eq!(mic.len(), 1);
         assert_eq!(second.data.len(), 1920);
         let loud = |volume| left(&mix(sound(0, 480, 10), &mut VecDeque::from([sound(0, 480, -100)]), volume), 5);
-        assert_eq!([0, 50, 300].map(loud), [10, -40, -290]);
+        assert_eq!([0, 50, 300].map(loud), [10, -40, -290], "0 is also what a muted one gets");
+    }
+
+    #[test]
+    fn the_game_can_be_quieter_and_louder() {
+        let first = |volume| {
+            let p = Packet { pts: 7, key: false, data: [(-20_000i16).to_le_bytes(), 300i16.to_le_bytes()].concat().into() };
+            let p = louder(p, volume);
+            (p.pts, i16::from_le_bytes([p.data[0], p.data[1]]), i16::from_le_bytes([p.data[2], p.data[3]]))
+        };
+        assert_eq!([0, 50, 100, 200].map(first), [(7, 0, 0), (7, -10_000, 150), (7, -20_000, 300), (7, i16::MIN, 600)]);
     }
 
     #[test]
@@ -521,6 +552,19 @@ mod tests {
         assert_eq!(o.fix(80 * MS, 480, 100 * MS), 80 * MS); // normal device, untouched
         assert_eq!(o.fix(300 * MS, 480, 110 * MS), 100 * MS); // 200 ms ahead
         assert_eq!(o.fix(310 * MS, 480, 130 * MS), 110 * MS); // same offset when read late
+    }
+
+    #[test]
+    fn sound_that_is_off_is_silence_without_a_device() {
+        let mut track = Track::new(eRender, String::new());
+        track.off = true;
+        track.timeline.start -= SECOND;
+        assert_eq!(track.poll(), None);
+        assert!(track.device.is_none());
+        let sound: Vec<u8> = track.packets.iter().flat_map(|p| p.data.iter().copied()).collect();
+        let ms = sound.len() as i64 / BLOCK * 1000 / RATE;
+        assert!((895..1000).contains(&ms), "{ms} ms");
+        assert!(sound.iter().all(|b| *b == 0));
     }
 
     #[test]
