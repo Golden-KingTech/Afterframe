@@ -13,7 +13,7 @@ pub fn main() {
     provide { Win } {
         let n = Win.tick()
         let v = z("Afterframe $n")
-        let _ = Win.msg(0,v.view_of(),v.view_of(),0)
+        let result = Win.msg(0,v.view_of(),v.view_of(),0)
     }
 }
 test "bytes" { assert z("ABC").len() == 4 }

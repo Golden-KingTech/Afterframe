@@ -3,6 +3,6 @@ Package {
     entry: "afterframe.main"
     ffi: Ffi {
         symbols: ["GetTickCount64", "MessageBoxA"]
-        windows: Link { libs: ["kernel32","user32","gdi32","dwmapi","shell32","winmm","iphlpapi","ole32","advapi32"] ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
+        windows: Link { libs: ["kernel32","user32","gdi32","dwmapi","shell32","winmm","iphlpapi","ole32","advapi32"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
     }
 }
