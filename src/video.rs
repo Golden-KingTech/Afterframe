@@ -86,7 +86,7 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
             if minute {
                 // Tells where a choppy video comes from: few new pictures in a moving game mean that the game itself was slow.
                 log_aside(format!(
-                    "Last minute at {fps} FPS on a {screen} Hz screen: {} new pictures a second, {late} frames skipped because Crust ran late, {refused} because the encoder was busy",
+                    "Last minute at {fps} FPS on a {screen} Hz screen: {} new pictures a second, {late} frames skipped because Afterframe ran late, {refused} because the encoder was busy",
                     new / 60
                 ));
                 (new, late, refused) = (0, 0, 0);
@@ -126,7 +126,7 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
             }
             if encoder.is_chip() && help.is_needed(fps) {
                 let _ = SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
-                log_aside("The PC is too busy to record every frame, so Crust now runs before other programs.".into());
+                log_aside("The PC is too busy to record every frame, so Afterframe now runs before other programs.".into());
             }
 
             if frame % fps as i64 == 0 {
@@ -145,7 +145,7 @@ fn log_aside(text: String) {
     std::thread::spawn(move || crate::log(&text));
 }
 
-/// Decides when Crust must run before other programs. On a full CPU the driver feeds the video chip too late
+/// Decides when Afterframe must run before other programs. On a full CPU the driver feeds the video chip too late
 /// without it. But it took 3% of the FPS in VALORANT and 10% of the slowest ones, so only when frames get lost.
 #[derive(Default)]
 struct Help {

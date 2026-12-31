@@ -36,22 +36,22 @@ const WM_FETCHED: u32 = WM_APP;
 const CLOSED: usize = 2;
 
 // Colours as 0xRRGGBB.
-const BACK: u32 = 0x111113;
-const SIDE: u32 = 0x0C0C0E;
+const BACK: u32 = 0x0C1120;
+const SIDE: u32 = 0x080C16;
 /// Behind the rows that belong together.
-const GROUP: u32 = 0x18181B;
-const LINE: u32 = 0x25252A;
-const SELECTED: u32 = 0x1F1F23;
-const TEXT: u32 = 0xE8E8EA;
+const GROUP: u32 = 0x17283A;
+const LINE: u32 = 0x30465C;
+const SELECTED: u32 = 0x1A454F;
+const TEXT: u32 = 0xEAF6FF;
 const WHITE: u32 = 0xFFFFFF;
-const DIM: u32 = 0x9C9CA2;
-const TRACK: u32 = 0x3A3A3F;
-/// The middle of the orange in the app's icon.
-const ACCENT: u32 = 0xF0702C;
+const DIM: u32 = 0xA7BCD0;
+const TRACK: u32 = 0x435971;
+/// Mint accent.
+const ACCENT: u32 = 0x55E8CF;
 /// What is filled with the accent goes softly from the first to the second.
-const SOFT: (u32, u32) = (0xF78B3C, 0xE8501F);
+const SOFT: (u32, u32) = (0x137F86, 0x5248BB);
 /// A filled button under the mouse.
-const BRIGHT: (u32, u32) = (0xFFA25C, 0xF26A3A);
+const BRIGHT: (u32, u32) = (0x119B97, 0x655BD2);
 const ERROR: u32 = 0xFF7070;
 
 // Positions are for a 96 DPI screen and scaled when used.
@@ -74,8 +74,8 @@ type Group = (&'static str, &'static [i32]);
 const PAGES: [(&str, &[Group]); 6] = [
     ("Recording", &[("Replay", &[84, 146]), ("Video", &[180, 258, 298, 338, 378, 418, 458, 498, 538])]),
     ("Clips", &[]),
-    ("Sound", &[("PC", &[84, 124, 186]), ("Microphone", &[220, 260, 300, 362, 402]), ("Crust", &[436, 498])]),
-    ("Hotkeys", &[("Clips", &[84, 124, 164, 204, 244]), ("Crust", &[278, 318])]),
+    ("Sound", &[("PC", &[84, 124, 186]), ("Microphone", &[220, 260, 300, 362, 402]), ("Afterframe", &[436, 498])]),
+    ("Hotkeys", &[("Clips", &[84, 124, 164, 204, 244]), ("Afterframe", &[278, 318, 358, 398, 438, 478, 518])]),
     ("App", &[("Start", &[84, 124, 164]), ("Files", &[198, 238, 278, 318]), ("Performance", &[352, 392]), ("Update", &[426, 466])]),
     ("Help", &[("Found a problem?", &[84, 124, 164]), ("Support", &[198, 238])]),
 ];
@@ -141,6 +141,11 @@ enum Item {
     SaveKey,
     RecordKey,
     OnOffKey,
+    OverlayKey,
+    CornerKey,
+    DetailKey,
+    FolderKey,
+    SettingsKey,
     DiscordKey,
     MicKey,
     Startup,
@@ -174,7 +179,7 @@ enum Item {
 use Item::*;
 
 /// Every control, its page and its clickable area (left, top, right, bottom), in Tab order.
-const ITEMS: [(Item, usize, [i32; 4]); 43] = [
+const ITEMS: [(Item, usize, [i32; 4]); 48] = [
     (Page(RECORDING), ALL, [10, 64, 158, 100]),
     (Page(CLIPS), ALL, [10, 102, 158, 138]),
     (Page(SOUND), ALL, [10, 140, 158, 176]),
@@ -202,6 +207,11 @@ const ITEMS: [(Item, usize, [i32; 4]); 43] = [
     (MicKey, HOTKEYS, [446, 170, 586, 198]),
     (DiscordKey, HOTKEYS, [446, 210, 586, 238]),
     (OnOffKey, HOTKEYS, [446, 284, 586, 312]),
+    (OverlayKey, HOTKEYS, [446, 324, 586, 352]),
+    (CornerKey, HOTKEYS, [446, 364, 586, 392]),
+    (DetailKey, HOTKEYS, [446, 404, 586, 432]),
+    (FolderKey, HOTKEYS, [446, 444, 586, 472]),
+    (SettingsKey, HOTKEYS, [446, 484, 586, 512]),
     (Startup, APP, [426, 90, 586, 118]),
     (Auto, APP, [550, 130, 586, 158]),
     (Browse, APP, [316, 204, 586, 232]),
@@ -239,20 +249,25 @@ fn about(item: Item) -> Option<&'static str> {
         MicDevice => "The microphone that is recorded.",
         MicVolume => "How loud your voice is in your clips.",
         MicFile => "Also saves your voice and the game as two sound files next to the clip, for editing.",
-        OwnVolume => "How loud Crust's own sounds are, like the one for a saved replay. They play when you let go.",
+        OwnVolume => "How loud Afterframe's own sounds are, like the one for a saved replay. They play when you let go.",
         RecordKey => "Records everything from the first press until you press it again.",
         SaveKey => "Saves what just happened, as far back as the replay length.",
         DiscordKey => "Makes a copy under 20 MB of your newest clip. Paste it in Discord with Ctrl+V.",
         MicKey => "Leaves your voice out of your clips until you press it again. Works while Record microphone is on, on the Sound page.",
-        OnOffKey => "Turns Crust itself on or off. It only keeps a replay while it is on.",
+        SettingsKey => "Bring the settings window to the front.",
+        FolderKey => "Open your clip folder in Explorer.",
+        DetailKey => "Switch between compact status and the full shortcut list.",
+        CornerKey => "Move the display clockwise between screen corners.",
+        OverlayKey => "Show or hide the click-through recording display.",
+        OnOffKey => "Turns Afterframe itself on or off. It only keeps a replay while it is on.",
         Browse => "The folder for your clips. Click it to pick another one.",
         Storage => "RAM is best for most PCs. Drive needs less RAM, but writes to your drive all the time.",
-        Startup => "Opens Crust with Windows. Turned on keeps a replay right away. Turned off waits until you or a game turns it on.",
-        Report => "Opens a page on GitHub where you can write what happened, and shows the log so you can add it. Needs a free account.",
-        Log => "What Crust did and what went wrong, with the time. Good to add when you report a bug.",
-        Donate => "Opens our Ko-fi page in your browser. Crust is free and stays free, so only if you want to.",
+        Startup => "Opens Afterframe with Windows. Turned on keeps a replay right away. Turned off waits until you or a game turns it on.",
+        Report => "Shows the local diagnostics log.",
+        Log => "What Afterframe did and what went wrong, with the time. Good to add when you report a bug.",
+        Donate => "Opens the original developer’s Ko-fi page in your browser. Afterframe is free and stays free, so only if you want to.",
         Recorders => "Quits Medal, OBS and Overwolf (Outplayed), because two recorders at once cost more FPS. Finish your recordings in them first.",
-        Auto => "Turns Crust on when a game opens, and off when it closes.",
+        Auto => "Turns Afterframe on when a game opens, and off when it closes.",
         _ => return None,
     })
 }
@@ -468,6 +483,11 @@ impl Draft {
             Resolution => size_name(c.video_size),
             SaveKey => c.save_key.text.clone(),
             RecordKey => c.record_key.text.clone(),
+            SettingsKey => c.settings_key.text.clone(),
+            FolderKey => c.folder_key.text.clone(),
+            DetailKey => c.detail_key.text.clone(),
+            CornerKey => c.corner_key.text.clone(),
+            OverlayKey => c.overlay_key.text.clone(),
             OnOffKey => c.on_off_key.text.clone(),
             DiscordKey => c.discord_key.text.clone(),
             MicKey => c.mic_key.text.clone(),
@@ -620,6 +640,7 @@ struct Form {
     glass: bool,
     fonts: [HFONT; 5],
     /// The group that is open.
+    motion: Cell<Option<(std::time::Instant, i32)>>,
     page: Cell<usize>,
     file: PathBuf,
     /// What is saved now.
@@ -693,13 +714,13 @@ pub fn open(
             hInstance: instance,
             hIcon: LoadIconW(Some(instance), windows::core::PCWSTR(1 as _))?,
             hCursor: LoadCursorW(None, IDC_ARROW)?,
-            lpszClassName: w!("CrustSettings"),
+            lpszClassName: w!("AfterframeSettings"),
             ..Default::default()
         });
         let window = CreateWindowExW(
             WS_EX_APPWINDOW,
-            w!("CrustSettings"),
-            w!("Crust settings"),
+            w!("AfterframeSettings"),
+            w!("Afterframe settings"),
             // Windows only resizes a window with a thick frame. WM_NCCALCSIZE hides the frame.
             WS_POPUP | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX,
             (desk.left + desk.right - width) / 2,
@@ -727,6 +748,7 @@ pub fn open(
             gdi_plus,
             glass,
             fonts: make_fonts(dpi),
+            motion: Cell::new(None),
             page: Cell::new(RECORDING),
             file: file.into(),
             original: RefCell::new(config.clone()),
@@ -889,26 +911,18 @@ impl Painter<'_> {
         }
     }
 
-    /// The logo and the name, with "rust" in the colors of the logo.
+    /// Afterframe wordmark.
     fn title(&self) {
         const LOGO: i32 = 24;
         const START: i32 = 20;
         let left = START + LOGO + 8;
-        self.text("C", [left, 0, 300, HEADER_HEIGHT], TITLE, TEXT, DT_VCENTER | DT_SINGLELINE);
+        self.text("Afterframe", [left, 0, 300, HEADER_HEIGHT], TITLE, TEXT, DT_VCENTER | DT_SINGLELINE);
         unsafe {
             if let Ok(icon) = crate::load_icon(5, self.px(LOGO)) {
                 let (x, y, size) = (self.px(START), self.px((HEADER_HEIGHT - LOGO) / 2), self.px(LOGO));
                 let _ = DrawIconEx(self.dc, x, y, icon, size, size, 0, None, DI_NORMAL);
                 let _ = DestroyIcon(icon);
             }
-            SelectObject(self.dc, self.form.fonts[TITLE].into());
-            let mut wide = [0; 2].map(|_| SIZE::default());
-            let _ = GetTextExtentPoint32W(self.dc, &[b'C' as u16], &mut wide[0]);
-            let mut rust = "rust".encode_utf16().collect::<Vec<_>>();
-            let _ = GetTextExtentPoint32W(self.dc, &rust, &mut wide[1]);
-            let from = self.px(left) + wide[0].cx;
-            let area = RECT { left: from, top: 0, right: from + wide[1].cx + 1, bottom: self.px(HEADER_HEIGHT) };
-            crate::glass::text(self.dc, self.form.fonts[TITLE], &mut rust, area, (0xFFC04D, 0xE8401C), DT_VCENTER | DT_SINGLELINE);
         }
     }
 
@@ -985,7 +999,7 @@ impl Painter<'_> {
     fn link(&self, item: Item, name: &str, value: &str) {
         self.name(item, name, TEXT);
         let listening = self.form.listening.get() == Some(item);
-        let is_key = matches!(item, SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey);
+        let is_key = matches!(item, SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey | OverlayKey | CornerKey | DetailKey | FolderKey | SettingsKey);
         let (value, rgb) = match () {
             _ if listening => ("Press the new keys", DIM),
             // People thought that the keys were fixed.
@@ -996,7 +1010,7 @@ impl Painter<'_> {
             self.text(value, self.at.area(item), PLAIN, if self.hover(item) { WHITE } else { ACCENT }, DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_PATH_ELLIPSIS);
         } else {
             let [l, t, r, b] = self.at.area(item);
-            self.round([l, t + 1, r, b - 1], 6, if listening { ACCENT } else if self.hover(item) { DIM } else { TRACK }, false);
+            self.round([l, t + 1, r, b - 1], 3, if listening { ACCENT } else if self.hover(item) { DIM } else { TRACK }, false);
             self.text(value, self.at.area(item), PLAIN, rgb, CENTER);
         }
     }
@@ -1014,7 +1028,7 @@ impl Painter<'_> {
         }
         self.name(Recorders, NAME, TEXT);
         let area @ [l, t, r, b] = self.at.area(Recorders);
-        self.round([l, t + 1, r, b - 1], 6, TRACK, false);
+        self.round([l, t + 1, r, b - 1], 3, TRACK, false);
         self.text("Optimized", area, PLAIN, DIM, CENTER);
     }
 
@@ -1023,7 +1037,7 @@ impl Painter<'_> {
         self.name(Update, &format!("Version {}", update::VERSION), TEXT);
         let (news, problem) = self.form.news.lock().unwrap().clone();
         let (text, usable) = match &news {
-            News::Unknown => ("Check for updates".into(), true),
+            News::Unknown => ("Local build".into(), false),
             News::Looking => ("Checking...".into(), false),
             News::Newest => ("This is the newest".into(), false),
             News::Ready(r) => (format!("Update to {}", r.version), true),
@@ -1141,20 +1155,7 @@ impl Painter<'_> {
         self.text("Open folder", self.at.area(Folder), PLAIN, rgb, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
     }
 
-    /// The curve of the logo, next to the page that is open.
-    fn crust(&self, left: i32, top: i32) {
-        let at = |x: f32, y: f32| (self.px(left) as f32 + x * self.form.dpi as f32 / 96.0, self.px(top) as f32 + y * self.form.dpi as f32 / 96.0);
-        let [a, b, c, d] = [(3.6, 1.6), (1.4, 7.0), (1.4, 15.0), (3.6, 20.4)].map(|(x, y)| at(x, y));
-        unsafe {
-            let mut pen = std::ptr::null_mut();
-            GdipCreatePen1(0xFF000000 | ACCENT, 2.6 * self.form.dpi as f32 / 96.0, UnitPixel, &mut pen);
-            GdipSetPenLineCap197819(pen, LineCapRound, LineCapRound, DashCapFlat);
-            GdipDrawBezier(self.graphics, pen, a.0, a.1, b.0, b.1, c.0, c.1, d.0, d.1);
-            GdipDeletePen(pen);
-        }
-    }
-
-    /// The icon of a page, 20 wide and high. It is drawn on a grid of 24.
+    /// Navigation glyphs.
     fn icon(&self, page: usize, left: i32, top: i32, rgb: u32) {
         let scale = 20.0 / 24.0 * self.form.dpi as f32 / 96.0;
         let (left, top) = (self.px(left) as f32, self.px(top) as f32);
@@ -1225,8 +1226,12 @@ impl Painter<'_> {
             let a @ [l, t, r, b] = self.at.area(Page(n));
             let open = self.form.page.get() == n;
             if open {
-                self.round(a, 7, SELECTED, true);
-                self.crust(l + 3, t + 7);
+                let y = self.form.motion.get().map_or(t, |(time,old)| {
+                    let x = (time.elapsed().as_secs_f32()/0.21).min(1.0);
+                    t + ((old-t) as f32 * (1.0-x).powi(3)).round() as i32
+                });
+                self.soft(a, 3, (SELECTED, 0x132031));
+                self.soft([l,y+4,l+3,y+32], 1, (ACCENT,0x89AFFF));
             }
             let rgb = if open || self.hover(Page(n)) { WHITE } else { DIM };
             self.icon(n, l + 14, t + 8, rgb);
@@ -1242,11 +1247,12 @@ impl Painter<'_> {
             self.clips(&draft);
         }
         self.sidebar();
+        self.soft([LEFT, HEADER_HEIGHT - 3, self.at.width - 16, HEADER_HEIGHT - 1], 1, (ACCENT, 0x5552A0));
         self.text(PAGES[page].0, [LEFT, 0, LEFT + 200, HEADER_HEIGHT], HEADING, TEXT, DT_VCENTER | DT_SINGLELINE);
         for item in [Minimize, Maximize, Close] {
             let [l, t, r, b] = self.at.area(item);
             if self.hover(item) {
-                self.round([l + 2, t + 2, r - 2, b - 2], 6, SELECTED, true);
+                self.round([l + 2, t + 2, r - 2, b - 2], 2, if item == Close { 0xA62E4B } else { SELECTED }, true);
             }
             let (x, rgb) = (l + 13, if self.hover(item) { WHITE } else { DIM });
             match item {
@@ -1266,9 +1272,9 @@ impl Painter<'_> {
         for (name, rows) in PAGES[page].1 {
             let (top, bottom) = (rows[0], rows[rows.len() - 1]);
             self.group_title(name, top);
-            self.round([LEFT, top, right, bottom], 8, GROUP, true);
+            self.soft([LEFT, top, right, bottom], 3, (GROUP, 0x101A2C));
             if self.form.glass {
-                self.round([LEFT, top, right, bottom], 8, LINE, false);
+                self.round([LEFT, top, right, bottom], 3, LINE, false);
             }
             for y in &rows[1..rows.len() - 1] {
                 self.fill([LEFT + INSET, *y, right - INSET, y + 1], LINE);
@@ -1310,12 +1316,17 @@ impl Painter<'_> {
                 self.slider(OwnVolume, "Notification sounds", &draft, None);
             }
             HOTKEYS => {
-                self.text("Click a key to change it", [LEFT + 100, 60, right - 2, 80], SMALL, TEXT, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+                self.text("Click to rebind   /   Esc cancels", [LEFT + 100, 60, right - 2, 80], SMALL, TEXT, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
                 self.link(RecordKey, "Start or stop recording", &draft.label(RecordKey));
                 self.link(SaveKey, "Save replay", &draft.label(SaveKey));
                 self.link(MicKey, "Turn microphone on or off", &draft.label(MicKey));
                 self.link(DiscordKey, "Copy last clip for Discord", &draft.label(DiscordKey));
                 self.link(OnOffKey, "Turn on or off", &draft.label(OnOffKey));
+                self.link(OverlayKey, "Toggle overlay", &draft.label(OverlayKey));
+                self.link(CornerKey, "Move overlay", &draft.label(CornerKey));
+                self.link(DetailKey, "Switch overlay layout", &draft.label(DetailKey));
+                self.link(FolderKey, "Open recordings folder", &draft.label(FolderKey));
+                self.link(SettingsKey, "Open settings", &draft.label(SettingsKey));
             }
             APP => {
                 self.recorders();
@@ -1327,10 +1338,10 @@ impl Painter<'_> {
                 self.update();
             }
             HELP => {
-                self.link(Report, "Report a bug", "Open GitHub");
+                self.link(Report, "Diagnostics", "Show log");
                 self.link(Log, "Log file", "Show in folder");
-                self.link(Donate, "Like Crust?", "Donate");
-                let thanks = "Thank you for helping us make Crust better. We appreciate every report, even a small one.";
+                self.link(Donate, "Support kleo6647", "Donate");
+                let thanks = "Thank you for helping us make Afterframe better. We appreciate every report, even a small one.";
                 self.text(thanks, [LEFT + 2, 248, right, 284], SMALL, DIM, DT_WORDBREAK);
             }
             _ => {}
@@ -1647,7 +1658,7 @@ impl Form {
             Ok(()) => crate::restart_updated(),
             Err(e) => {
                 crate::log(&format!("Update: {e}"));
-                *self.news.lock().unwrap() = (News::Unknown, "Could not replace Crust.exe in its folder.".into());
+                *self.news.lock().unwrap() = (News::Unknown, "Could not replace Afterframe.exe in its folder.".into());
                 self.redraw();
             }
         }
@@ -1824,6 +1835,11 @@ impl Form {
             }
             Save => self.save(),
             Page(n) => {
+                if n != self.page.get() {
+                    let y = self.layout().area(Page(self.page.get()))[1];
+                    self.motion.set(Some((std::time::Instant::now(), y)));
+                    unsafe { SetTimer(Some(self.window), 37, 16, None); }
+                }
                 self.page.set(n);
                 if n == RECORDING {
                     self.look_for_monitors();
@@ -1861,15 +1877,15 @@ impl Form {
                     self.draft.borrow_mut().config.output = folder;
                 }
             }
-            SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey => {
+            SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey | OverlayKey | CornerKey | DetailKey | FolderKey | SettingsKey => {
                 self.error.borrow_mut().clear();
                 self.listening.set(Some(item));
             }
             MicDevice if !self.draft.borrow().config.mic => {}
             Rate | Monitor | MicDevice => self.choose(item),
             Recorders => self.close_others(),
-            Update => self.update(),
-            Report => crate::report::open_page(),
+            Update => {},
+            Report => crate::report::show_log(),
             Log => crate::report::show_log(),
             Donate => crate::open("https://ko-fi.com/kleowo".as_ref()),
             _ => self.draft.borrow_mut().step(item, true),
@@ -1907,7 +1923,7 @@ impl Form {
             (VK_LEFT | VK_RIGHT, Some(item @ (Length | Quality | Monitor | Resolution | Rate | Bitrate | MicVolume | PcVolume | OwnVolume | MicDevice | Storage | PcSound | Startup))) => {
                 self.draft.borrow_mut().step(item, vk == VK_RIGHT)
             }
-            (VK_SPACE | VK_RETURN, Some(item @ (Page(_) | Rate | Monitor | MicDevice | Stretch | Hevc | Mouse | Mic | MicFile | DesktopFolder | Auto | SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey | Browse | Recorders | Update | Report | Log | Donate | Play(_) | ForDiscord(_) | Delete(_) | DeleteCopy(_) | Folder | Cancel | Minimize | Maximize | Close | Save))) => {
+            (VK_SPACE | VK_RETURN, Some(item @ (Page(_) | Rate | Monitor | MicDevice | Stretch | Hevc | Mouse | Mic | MicFile | DesktopFolder | Auto | SaveKey | RecordKey | OnOffKey | DiscordKey | MicKey | OverlayKey | CornerKey | DetailKey | FolderKey | SettingsKey | Browse | Recorders | Update | Report | Log | Donate | Play(_) | ForDiscord(_) | Delete(_) | DeleteCopy(_) | Folder | Cancel | Minimize | Maximize | Close | Save))) => {
                 return self.press(item);
             }
             (VK_RETURN, _) => return self.save(),
@@ -1925,12 +1941,17 @@ impl Form {
         if vk != VK_ESCAPE {
             match config::hotkey_from(bit(VK_MENU, 1) | bit(VK_CONTROL, 2) | bit(VK_SHIFT, 4), vk.0 as u32) {
                 Ok(key) => {
-                    let warning = if key.takes_a_key() { format!("Crust takes {} for itself now. It won't work in games or for typing.", key.text) } else { String::new() };
+                    let warning = if key.takes_a_key() { format!("Afterframe takes {} for itself now. It won't work in games or for typing.", key.text) } else { String::new() };
                     let mut draft = self.draft.borrow_mut();
                     *match item {
                         SaveKey => &mut draft.config.save_key,
                         RecordKey => &mut draft.config.record_key,
                         DiscordKey => &mut draft.config.discord_key,
+                        SettingsKey => &mut draft.config.settings_key,
+                        FolderKey => &mut draft.config.folder_key,
+                        DetailKey => &mut draft.config.detail_key,
+                        CornerKey => &mut draft.config.corner_key,
+                        OverlayKey => &mut draft.config.overlay_key,
                         MicKey => &mut draft.config.mic_key,
                         _ => &mut draft.config.on_off_key,
                     } = key;
@@ -1950,12 +1971,12 @@ impl Form {
     fn check(&self, c: &Config) -> std::result::Result<(), String> {
         // An error is shown on the page where it can be fixed.
         let page = self.page.replace(HOTKEYS);
-        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key, &c.mic_key];
+        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key, &c.overlay_key, &c.corner_key, &c.detail_key, &c.folder_key, &c.settings_key, &c.mic_key];
         if (1..keys.len()).any(|i| keys[..i].contains(&keys[i])) {
             return Err("The hotkeys must be different from each other.".into());
         }
         // The last one is not taken without a microphone.
-        for Hotkey { text, modifiers, vk } in keys.into_iter().take(if c.mic { 5 } else { 4 }) {
+        for Hotkey { text, modifiers, vk } in keys.into_iter().take(if c.mic { 10 } else { 9 }) {
             // The app's own hotkeys are off while this window is open, so a failure means another app.
             unsafe {
                 RegisterHotKey(Some(self.window), 1, HOT_KEY_MODIFIERS(*modifiers), *vk)
@@ -2088,6 +2109,13 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
         WM_MOUSEWHEEL => {
             f.hover.set(None);
             f.scroll_to(f.scroll.get() - (wparam.0 >> 16) as i16 as i32 * 80 / 120);
+        }
+        WM_TIMER if wparam.0 == 37 => {
+            if f.motion.get().is_none_or(|(time,_)| time.elapsed().as_millis() >= 210) {
+                f.motion.set(None);
+                let _ = unsafe { KillTimer(Some(window), 37) };
+            }
+            f.redraw();
         }
         WM_TIMER if wparam.0 == CLOSED => {
             let _ = unsafe { KillTimer(Some(window), CLOSED) };
@@ -2254,6 +2282,11 @@ mod tests {
             own_volume: 100,
             save_key: key(0x46),
             record_key: key(0x78),
+            settings_key: key(112),
+            folder_key: key(113),
+            detail_key: key(114),
+            corner_key: key(115),
+            overlay_key: key(116),
             on_off_key: key(0x77),
             discord_key: key(0x76),
             mic_key: key(0x75),

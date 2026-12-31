@@ -157,7 +157,7 @@ impl Picture {
             GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
             GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAlias);
             let logo = match look {
-                Look::On => (0xF0702C, 0xFFFFFF),
+                Look::On => (0x36F6CD, 0x888DFF),
                 Look::Off => (0x8E8E94, 0x8E8E94),
                 Look::Problem => (0xF0453A, 0xFFFFFF),
             };
@@ -203,7 +203,7 @@ impl Picture {
         let size = LOGO * self.scale / 92.0;
         let (left, top) = (self.size.cx as f32 - (EDGE + LOGO) * self.scale, self.size.cy as f32 / 2.0);
         // Tilted by 10 degrees.
-        let (sin, cos) = (-10f32).to_radians().sin_cos();
+        let (sin, cos) = (0f32).to_radians().sin_cos();
         let at = |x: f32, y: f32| {
             let (x, y) = (x - 64.0, y - 64.0);
             PointF { X: left + (42.0 + x * cos - y * sin) * size, Y: top + (x * sin + y * cos) * size }
@@ -212,7 +212,7 @@ impl Picture {
             if curve > 0.0 {
                 // The first part of the whole curve is a curve too.
                 let mix = |a: (f32, f32), b: (f32, f32)| (a.0 + (b.0 - a.0) * curve, a.1 + (b.1 - a.1) * curve);
-                let [a, b, c, d] = [(37.0, 33.0), (32.33, 53.67), (32.33, 74.33), (37.0, 95.0)];
+                let [a, b, c, d] = [(29.0, 96.0), (46.0, 62.0), (64.0, -5.0), (98.0, 96.0)];
                 let (ab, bc, cd) = (mix(a, b), mix(b, c), mix(c, d));
                 let (abc, bcd) = (mix(ab, bc), mix(bc, cd));
                 let [a, b, c, d] = [a, ab, abc, mix(abc, bcd)].map(|(x, y)| at(x, y));
@@ -227,7 +227,7 @@ impl Picture {
             }
             if triangle > 0.0 {
                 let color = 0xFF000000 | self.logo.1;
-                let points = [at(59.0, 42.0), at(59.0 + 44.0 * triangle, 64.0), at(59.0, 86.0)];
+                let points = [at(57.0, 65.0), at(57.0 + 20.0 * triangle, 77.0), at(57.0, 89.0)];
                 let (mut path, mut pen, mut brush) = (std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut());
                 GdipCreatePath(FillModeAlternate, &mut path);
                 GdipAddPathPolygon(path, points.as_ptr(), 3);
@@ -260,7 +260,7 @@ impl Drop for Picture {
 
 unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<()> {
     unsafe {
-        let (class, size) = (w!("CrustNotification"), picture.size);
+        let (class, size) = (w!("AfterframeNotification"), picture.size);
         let instance: HINSTANCE = GetModuleHandleW(None)?.into();
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(on_message),
@@ -269,7 +269,7 @@ unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<
             lpszClassName: class,
             ..Default::default()
         });
-        // A new one takes the place of the last one, also one from the process that just turned Crust on or off.
+        // A new one takes the place of the last one, also one from the process that just turned Afterframe on or off.
         let replaced = FindWindowW(class, PCWSTR::null()).ok();
         // It never takes the keyboard away from the game.
         let mut style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -279,7 +279,7 @@ unsafe fn animate(dc: HDC, picture: &Picture, click: Option<PathBuf>) -> Result<
             style |= WS_EX_TRANSPARENT;
         }
         let hold = if click.is_some() { HOLD_CLICKABLE } else { HOLD };
-        let window = CreateWindowExW(style, class, w!("Crust"), WS_POPUP, 0, 0, size.cx, size.cy, None, None, Some(instance), None)?;
+        let window = CreateWindowExW(style, class, w!("Afterframe"), WS_POPUP, 0, 0, size.cx, size.cy, None, None, Some(instance), None)?;
 
         // Seen on the monitor, but not in clips. Windows before 10 version 2004 can't, and then it is in them.
         let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);

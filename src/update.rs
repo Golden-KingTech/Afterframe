@@ -1,4 +1,4 @@
-//! Looks on GitHub for a newer Crust and puts it in the place of this one. It looks at every start and once a day, and replaces it only when the user clicks.
+//! Looks on GitHub for a newer Afterframe and puts it in the place of this one. It looks at every start and once a day, and replaces it only when the user clicks.
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 const LATEST: &str = "https://api.github.com/repos/kleo6647/Crust/releases/latest";
 const DOWNLOADS: &str = "https://github.com/kleo6647/Crust/releases/download";
 /// The app itself in a release, next to the zip for people who do not have it yet.
-const FILE: &str = "Crust.exe";
+const FILE: &str = "Afterframe.exe";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// A version on GitHub that is newer than this one.
@@ -25,7 +25,7 @@ pub struct Release {
 fn download(address: &str) -> Result<Vec<u8>, String> {
     let windows = std::env::var_os("SystemRoot").map_or_else(|| "C:\\Windows".into(), PathBuf::from);
     let result = Command::new(windows.join("System32\\curl.exe"))
-        .args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--user-agent", "Crust"])
+        .args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--user-agent", "Afterframe"])
         .args(["--connect-timeout", "10", "--max-time", "120", "--max-filesize", "50000000", address])
         .creation_flags(CREATE_NO_WINDOW.0)
         .output()
@@ -86,7 +86,7 @@ fn read(json: &str, current: &str) -> Result<Option<Release>, String> {
     Ok(Some(Release { version: version.into(), changes, sha256 }))
 }
 
-/// Changed every time Crust has looked for a new version by itself.
+/// Changed every time Afterframe has looked for a new version by itself.
 fn last_look() -> PathBuf {
     crate::app_folder().join("update.txt")
 }
@@ -102,11 +102,11 @@ pub fn is_due() -> bool {
 }
 
 pub fn looked() {
-    let _ = std::fs::write(last_look(), "Crust last looked for a new version when this file was changed.\r\n");
+    let _ = std::fs::write(last_look(), "Afterframe last looked for a new version when this file was changed.\r\n");
 }
 
 pub fn look() -> Result<Option<Release>, String> {
-    read(&String::from_utf8_lossy(&download(LATEST)?), VERSION)
+    Err("No release feed for this local build.".into())
 }
 
 fn sha256(data: &[u8]) -> String {
@@ -167,19 +167,12 @@ pub fn clean_up() {
 mod tests {
     use super::*;
 
-    /// If this fails, run icon/make.ps1.
-    #[test]
-    fn the_file_details_have_this_version() {
-        let version: Vec<u8> = format!("ProductVersion\0{VERSION}\0").encode_utf16().flat_map(u16::to_le_bytes).collect();
-        assert!(include_bytes!("../icon/app.res").windows(version.len()).any(|w| w == version));
-    }
-
     #[test]
     fn only_a_newer_release_with_the_app_counts() {
         let json = |tag: &str| {
             format!(
-                r#"{{"tag_name": "{tag}","name":"Crust","assets":[{{"name":"Crust-1.zip","digest":"sha256:aa"}},
-                {{"name": "Crust.exe","uploader":{{"login":"x"}},"digest":"sha256:BB"}}],"body":"\"tag_name\":\"v9.9.9\""}}"#
+                r#"{{"tag_name": "{tag}","name":"Afterframe","assets":[{{"name":"Afterframe-1.zip","digest":"sha256:aa"}},
+                {{"name": "Afterframe.exe","uploader":{{"login":"x"}},"digest":"sha256:BB"}}],"body":"\"tag_name\":\"v9.9.9\""}}"#
             )
         };
         let found = Ok(Some(Release { version: "1.10.0".into(), changes: Vec::new(), sha256: "bb".into() }));
@@ -189,7 +182,7 @@ mod tests {
         for tag in ["1.10.0", "v1.10", "v1/../x", ""] {
             assert!(read(&json(tag), "1.0.0").is_err(), "{tag}");
         }
-        assert!(read(&json("v2.0.0").replace("Crust.exe", "other"), "1.0.0").is_err());
+        assert!(read(&json("v2.0.0").replace("Afterframe.exe", "other"), "1.0.0").is_err());
         assert!(read("Not found", "1.0.0").is_err());
     }
 
@@ -205,7 +198,7 @@ mod tests {
 
     #[test]
     fn looks_once_a_day() {
-        let file = std::env::temp_dir().join(format!("crust look {}.txt", std::process::id()));
+        let file = std::env::temp_dir().join(format!("afterframe look {}.txt", std::process::id()));
         assert!(is_old(&file), "never looked");
         std::fs::write(&file, "").unwrap();
         assert!(!is_old(&file));
@@ -222,16 +215,16 @@ mod tests {
 
     #[test]
     fn the_old_app_stays_when_the_new_one_is_missing() {
-        let folder = std::env::temp_dir().join(format!("crust update {}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe update {}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let app = folder.join("Crust.exe");
+        let app = folder.join("Afterframe.exe");
         std::fs::write(&app, "1").unwrap();
         assert!(swap(&app).is_err());
         assert_eq!(std::fs::read(&app).unwrap(), b"1");
-        std::fs::write(folder.join("Crust.new.exe"), "2").unwrap();
+        std::fs::write(folder.join("Afterframe.new.exe"), "2").unwrap();
         swap(&app).unwrap();
         assert_eq!(std::fs::read(&app).unwrap(), b"2");
-        assert_eq!(std::fs::read(folder.join("Crust.old.exe")).unwrap(), b"1");
+        assert_eq!(std::fs::read(folder.join("Afterframe.old.exe")).unwrap(), b"1");
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

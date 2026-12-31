@@ -56,7 +56,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
 
 unsafe fn run(release: &Release) -> Result<()> {
     unsafe {
-        let class = w!("CrustNewVersion");
+        let class = w!("AfterframeNewVersion");
         if FindWindowW(class, PCWSTR::null()).is_ok() {
             return Ok(());
         }
@@ -70,7 +70,7 @@ unsafe fn run(release: &Release) -> Result<()> {
         });
         // It never takes the keyboard away from what the user is doing.
         let style = WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
-        let window = CreateWindowExW(style, class, w!("New version of Crust"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
+        let window = CreateWindowExW(style, class, w!("New version of Afterframe"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
         // Not in clips, like the notifications.
         let _ = SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
 
@@ -255,7 +255,7 @@ unsafe fn draw(dc: HDC, dpi: i32, release: &Release, hover: Option<Button>, glas
 
         let text = Text { graphics, dpi };
         let beside = left + px(ICON + 14);
-        text.put(&format!("Crust {} is here", release.version), 18, true, 0xFFFFFFFF, beside, px(PAD - 5), inner);
+        text.put(&format!("Afterframe {} is here", release.version), 18, true, 0xFFFFFFFF, beside, px(PAD - 5), inner);
         text.put(&format!("You have {VERSION}"), 13, false, 0xFFB4B4BA, beside, px(PAD + 20), inner);
         let mut y = list_top;
         if !release.changes.is_empty() {

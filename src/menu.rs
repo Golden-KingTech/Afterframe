@@ -48,7 +48,7 @@ unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM,
 
 unsafe fn run(entries: &[Entry], under: Option<RECT>) -> Result<Option<usize>> {
     unsafe {
-        let class = w!("CrustMenu");
+        let class = w!("AfterframeMenu");
         // Clicked again: the open one goes away.
         if let Ok(open) = FindWindowW(class, PCWSTR::null()) {
             let _ = PostMessageW(Some(open), WM_LEFT, WPARAM(0), LPARAM(0));
@@ -62,7 +62,7 @@ unsafe fn run(entries: &[Entry], under: Option<RECT>) -> Result<Option<usize>> {
             lpszClassName: class,
             ..Default::default()
         });
-        let window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class, w!("Crust menu"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
+        let window = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW, class, w!("Afterframe menu"), WS_POPUP, 0, 0, 0, 0, None, None, Some(instance), None)?;
         let mut result = Ok(None);
         if crate::glass::enable(window) {
             let mut gdi_plus = 0;
@@ -139,7 +139,9 @@ impl Menu<'_> {
             // Leaving it closes it, and that needs it to be in front first.
             let _ = SetForegroundWindow(self.window);
 
-            let mut chosen = None;
+            let mut chosen: Option<usize> = None;
+            let mut motion: Option<(std::time::Instant, i32)> = None;
+            let mut offset = 0;
             let mut message = MSG::default();
             while GetMessageW(&mut message, None, 0, 0).0 > 0 {
                 if message.hwnd != self.window {
@@ -164,9 +166,21 @@ impl Menu<'_> {
                         VK_UP => next(self.entries, chosen, false),
                         _ => chosen,
                     },
+                    WM_TIMER if message.wParam.0 == 52 => {
+                        if let Some((time, start)) = motion {
+                            let t = (time.elapsed().as_secs_f32()/0.15).min(1.0);
+                            offset = (start as f32 * (1.0-t).powi(3)).round() as i32;
+                            if t == 1.0 {
+                                motion = None;
+                                let _ = KillTimer(Some(self.window),52);
+                            }
+                            self.present(&rows,height,chosen,offset)?;
+                        }
+                        continue;
+                    }
                     WM_PAINT => {
                         let _ = ValidateRect(Some(self.window), None);
-                        self.present(&rows, height, chosen)?;
+                        self.present(&rows, height, chosen, offset)?;
                         continue;
                     }
                     _ => {
@@ -175,8 +189,17 @@ impl Menu<'_> {
                     }
                 };
                 if new != chosen {
+                    if let (Some(old),Some(next)) = (chosen,new) {
+                        offset += rows[old].0 - rows[next].0;
+                        motion = Some((std::time::Instant::now(),offset));
+                        SetTimer(Some(self.window),52,16,None);
+                    } else {
+                        motion = None;
+                        offset = 0;
+                        let _ = KillTimer(Some(self.window),52);
+                    }
                     chosen = new;
-                    self.present(&rows, height, chosen)?;
+                    self.present(&rows, height, chosen, offset)?;
                 }
             }
             // The app is ending, and its own loop has to know that too.
@@ -185,7 +208,7 @@ impl Menu<'_> {
         }
     }
 
-    unsafe fn present(&self, rows: &[(i32, i32)], height: i32, chosen: Option<usize>) -> Result<()> {
+    unsafe fn present(&self, rows: &[(i32, i32)], height: i32, chosen: Option<usize>, offset:i32) -> Result<()> {
         unsafe {
             let header = BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32, biWidth: self.width, biHeight: -height, biPlanes: 1, biBitCount: 32, ..Default::default() };
             let info = BITMAPINFO { bmiHeader: header, ..Default::default() };
@@ -203,15 +226,15 @@ impl Menu<'_> {
             GdipCreateBitmapFromScan0(self.width, height, self.width * 4, PREMULTIPLIED, Some(pixels as _), &mut image);
             GdipGetImageGraphicsContext(image as _, &mut graphics);
             GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
-            GdipGraphicsClear(graphics, 0xFF111113);
+            GdipGraphicsClear(graphics, 0xFF0C1120);
             let (left, right) = (self.px(EDGE), self.width - self.px(EDGE));
             for (n, (entry, (top, bottom))) in self.entries.iter().zip(rows).enumerate() {
                 if entry.0 == 0 {
                     let area = [left + self.px(INSET), (top + bottom) / 2, right - left - self.px(2 * INSET), self.px(1)].map(|n| n as f32);
-                    crate::popup::fill(graphics, area, 0.4, (0xFF2A2A30, 0xFF2A2A30), true);
+                    crate::popup::fill(graphics, area, 0.4, (0xFF30465C, 0xFF30465C), true);
                 } else if chosen == Some(n) {
-                    let area = [left, *top, right - left, bottom - top].map(|n| n as f32);
-                    crate::popup::fill(graphics, area, self.px(6) as f32, (0xFF2C2C33, 0xFF2C2C33), true);
+                    let area = [left, *top + offset, right - left, bottom - top].map(|n| n as f32);
+                    crate::popup::fill(graphics, area, self.px(3) as f32, (0xFF1A454F, 0xFF182539), true);
                 }
             }
             GdipDeleteGraphics(graphics);
@@ -220,7 +243,7 @@ impl Menu<'_> {
             let old = SelectObject(dc, bitmap.into());
             for ((_, text, key), (top, bottom)) in self.entries.iter().zip(rows) {
                 let area = RECT { left: left + self.px(INSET), top: *top, right: right - self.px(INSET), bottom: *bottom };
-                for (text, color, side) in [(text, 0xE8E8EA, DT_LEFT), (key, 0x9A9AA2, DT_RIGHT)] {
+                for (text, color, side) in [(text, 0xEAF6FF, DT_LEFT), (key, 0x63DFCD, DT_RIGHT)] {
                     if !text.is_empty() {
                         crate::glass::text(dc, self.font, &mut text.encode_utf16().collect::<Vec<_>>(), area, (color, color), side | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
                     }

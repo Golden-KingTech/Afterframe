@@ -113,7 +113,7 @@ mod tests {
         let me = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().to_lowercase();
         assert!(programs().contains(&(std::process::id(), me)));
         assert!(processes(&[]).is_empty());
-        assert!(processes(&["Crust", "explorer.exe"]).is_empty(), "only names on the list count");
+        assert!(processes(&["Afterframe", "explorer.exe"]).is_empty(), "only names on the list count");
         assert!(RECORDERS.iter().flat_map(|r| r.1).all(|f| *f == f.to_lowercase() && f.ends_with(".exe")));
     }
 }

@@ -1,5 +1,5 @@
 //! Makes a copy of the newest clip that is small enough for Discord. It runs as a process of its own
-//! (`Crust.exe small`), so nothing of it stays in the memory of the recorder.
+//! (`Afterframe.exe small`), so nothing of it stays in the memory of the recorder.
 
 use crate::buffer::{Packet, SECOND};
 use crate::mp4::set_video_attributes;
@@ -33,10 +33,10 @@ const PART: &str = " part";
 const KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Makes the copy next to a clip, or else the newest one, and puts it on the clipboard, to paste into a chat.
-/// `volume` is for Crust's own sounds.
+/// `volume` is for Afterframe's own sounds.
 pub fn run(folder: &Path, volume: u32, clip: Option<PathBuf>) {
     let _single = unsafe {
-        let single = CreateMutexW(None, false, w!("CrustDiscordCopy"));
+        let single = CreateMutexW(None, false, w!("AfterframeDiscordCopy"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             // Pressed again while the last one is still being made.
             return;
@@ -107,7 +107,7 @@ pub fn clean_up(folder: &Path) {
 }
 
 fn newest(folder: &Path) -> Option<PathBuf> {
-    // Fails while Crust still writes the file.
+    // Fails while Afterframe still writes the file.
     let finished = |p: &PathBuf| std::fs::OpenOptions::new().read(true).share_mode(FILE_SHARE_READ.0).open(p).is_ok();
     // A replay is saved within seconds. A recording that goes on is left out.
     for _ in 0..40 {
@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn newest_clip_is_never_a_copy() {
-        let folder = std::env::temp_dir().join(format!("crust-small-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-small-{}", std::process::id()));
         std::fs::create_dir_all(folder.join("GAME")).unwrap();
         assert_eq!(newest(&folder), None);
         for name in ["old.mp4", "GAME\\new.mp4", "GAME\\new Discord.mp4", "note.txt"] {
@@ -452,7 +452,7 @@ mod tests {
 
     #[test]
     fn only_old_copies_of_clips_are_deleted() {
-        let folder = std::env::temp_dir().join(format!("crust-clean-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-clean-{}", std::process::id()));
         std::fs::create_dir_all(folder.join("GAME")).unwrap();
         let add = |name: &str, hours: u64| {
             let file = std::fs::File::create(folder.join(name)).unwrap();

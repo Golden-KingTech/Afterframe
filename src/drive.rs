@@ -12,7 +12,7 @@ use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_
 
 /// Seconds of video in one file. A file is deleted when the replay needs nothing in it anymore.
 const FILE_SECONDS: i64 = 10;
-const PREFIX: &str = "crust-replay-";
+const PREFIX: &str = "afterframe-replay-";
 
 /// A piece of a file.
 #[derive(Clone)]
@@ -130,7 +130,7 @@ mod tests {
 
     #[test]
     fn replay_reads_back_the_same_and_files_go_away() {
-        let folder = std::env::temp_dir().join(format!("crust-test-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-test-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{PREFIX}old.tmp")), "left by a power cut").unwrap();
         std::fs::write(folder.join("my clip.mp4"), "keep").unwrap();

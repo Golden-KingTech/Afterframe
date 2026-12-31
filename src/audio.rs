@@ -482,7 +482,7 @@ mod tests {
     #[ignore]
     fn only_the_game_is_heard() {
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let folder = std::env::temp_dir().join(format!("crust-tones-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-tones-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut apps = [500.0f64, 800.0].map(|hz| {
             let tone: Vec<i16> = (0..44_100 * 8).map(|i| ((i as f64 / 44_100.0 * hz * std::f64::consts::TAU).sin() * 200.0) as i16).collect();

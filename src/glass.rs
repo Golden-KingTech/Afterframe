@@ -18,7 +18,7 @@ const TINT: f32 = 0.68;
 pub fn enable(window: HWND) -> bool {
     unsafe {
         // Only Windows 11 has round corners. The blur is slow to follow the mouse on Windows 10.
-        let new = DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_ROUND as *const _ as _, 4).is_ok();
+        let new = DwmSetWindowAttribute(window, DWMWA_WINDOW_CORNER_PREFERENCE, &DWMWCP_DONOTROUND as *const _ as _, 4).is_ok();
         new && transparency() && blur(window).unwrap_or(false)
     }
 }

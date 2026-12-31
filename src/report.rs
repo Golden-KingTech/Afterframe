@@ -17,7 +17,7 @@ pub fn log_file() -> PathBuf {
         let mut start = Vec::new();
         let _ = std::fs::File::open(&file).and_then(|f| f.take(21).read_to_end(&mut start));
         // Another program in this folder may have one too, and long ones get cut.
-        if is_own(&start) { file } else { crate::app_folder().join("crust-log.txt") }
+        if is_own(&start) { file } else { crate::app_folder().join("afterframe-log.txt") }
     })
     .clone()
 }
@@ -43,7 +43,7 @@ pub fn open_page() {
     show_log();
     // The log is not filled in, because it can have folder names in it and the page is public.
     let body = format!(
-        "**What happened?**\n\n\n**What did you do just before?**\n\n\n**Log**\nDrag `{}` here. Its folder just opened. Have a look at it first, it can have folder names in it.\n\n\n**This PC**\nCrust {}\nWindows build {}\n{}\n",
+        "**What happened?**\n\n\n**What did you do just before?**\n\n\n**Log**\nDrag `{}` here. Its folder just opened. Have a look at it first, it can have folder names in it.\n\n\n**This PC**\nAfterframe {}\nWindows build {}\n{}\n",
         log_file().file_name().unwrap_or_default().display(),
         crate::update::VERSION,
         windows_build(),

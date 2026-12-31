@@ -12,6 +12,7 @@ mod menu;
 mod mp4;
 mod nvidia;
 mod others;
+mod overlay;
 mod popup;
 mod report;
 mod scale;
@@ -64,6 +65,9 @@ const ON_OFF: usize = 6;
 const SMALL: usize = 7;
 const UPDATE: usize = 8;
 const MIC: usize = 9;
+const OVERLAY: usize = 10;
+const CORNER: usize = 11;
+const DETAIL: usize = 12;
 /// The timer that gives back start-up memory.
 const TRIM: usize = 2;
 /// The timer that looks for a new version: right after the start, then every hour, in case it was not possible before.
@@ -153,9 +157,9 @@ struct App {
     writers: Vec<JoinHandle<()>>,
     /// Recording, on, off.
     icons: [HICON; 3],
-    /// The game that was seen while on. When it closes, Crust turns off.
+    /// The game that was seen while on. When it closes, Afterframe turns off.
     game: Option<Game>,
-    /// The process of a game the user turned Crust off in, so it stays off.
+    /// The process of a game the user turned Afterframe off in, so it stays off.
     skip: u32,
 }
 
@@ -294,11 +298,11 @@ impl App {
         }
         let muted = self.config.mic && self.config.mic_muted;
         let (icon, tip) = match (self.on, self.recording) {
-            (false, _) => (2, "Crust: off"),
-            (true, true) if muted => (0, "Crust: recording, microphone off"),
-            (true, true) => (0, "Crust: recording"),
-            (true, false) if muted => (1, "Crust: on, microphone off"),
-            (true, false) => (1, "Crust: on"),
+            (false, _) => (2, "Afterframe: off"),
+            (true, true) if muted => (0, "Afterframe: recording, microphone off"),
+            (true, true) => (0, "Afterframe: recording"),
+            (true, false) if muted => (1, "Afterframe: on, microphone off"),
+            (true, false) => (1, "Afterframe: on"),
         };
         let mut data = NOTIFYICONDATAW {
             cbSize: size_of::<NOTIFYICONDATAW>() as u32,
@@ -359,6 +363,7 @@ fn menu_command(window: HWND) -> usize {
         let c = &a.config;
         (a.on, a.recording, c.save_key.text.clone(), c.record_key.text.clone(), c.on_off_key.text.clone(), c.discord_key.text.clone())
     });
+    let bindings = APP.with_borrow(|a| a.as_ref().unwrap().config.clone());
     let mic = APP.with_borrow(|a| a.as_ref().map(|a| a.config.clone()).filter(|c| c.mic));
     let entry = |id: usize, text: &str, key: &str| (id, text.to_string(), key.to_string());
     let line = || entry(0, "", "");
@@ -372,8 +377,12 @@ fn menu_command(window: HWND) -> usize {
     }
     entries.extend([
         entry(SMALL, "Copy last clip for Discord", &discord_key),
-        entry(FOLDER, "Open recordings folder", ""),
-        entry(SETTINGS, "Settings", ""),
+        entry(OVERLAY, "Toggle overlay", &bindings.overlay_key.text),
+        entry(CORNER, "Move overlay", &bindings.corner_key.text),
+        entry(DETAIL, "Overlay layout", &bindings.detail_key.text),
+        line(),
+        entry(FOLDER, "Open recordings folder", &bindings.folder_key.text),
+        entry(SETTINGS, "Settings", &bindings.settings_key.text),
         entry(QUIT, "Quit", ""),
     ]);
     menu::show(&entries, None).unwrap_or_else(|| windows_menu(window, &entries))
@@ -410,15 +419,16 @@ fn has_no_chip() -> bool {
 }
 
 fn unregister_hotkeys(window: HWND) {
-    for id in [SAVE, RECORD, ON_OFF, SMALL, MIC] {
+    for id in [SAVE, RECORD, ON_OFF, SMALL, MIC, OVERLAY, CORNER, DETAIL, FOLDER, SETTINGS] {
         let _ = unsafe { UnregisterHotKey(Some(window), id as i32) };
     }
 }
 
 fn register_hotkeys(window: Window, on: bool, config: &Config) {
     unregister_hotkeys(window.0);
-    let keys = [(ON_OFF, &config.on_off_key), (SMALL, &config.discord_key), (SAVE, &config.save_key), (RECORD, &config.record_key), (MIC, &config.mic_key)];
-    let count = if !on { 2 } else if config.mic { 5 } else { 4 };
+    let keys = [(OVERLAY, &config.overlay_key), (CORNER, &config.corner_key), (DETAIL, &config.detail_key),
+        (FOLDER, &config.folder_key), (SETTINGS, &config.settings_key), (ON_OFF, &config.on_off_key), (SMALL, &config.discord_key), (SAVE, &config.save_key), (RECORD, &config.record_key), (MIC, &config.mic_key)];
+    let count = if !on { 7 } else if config.mic { 10 } else { 9 };
     for (id, key) in keys.into_iter().take(count) {
         let modifiers = HOT_KEY_MODIFIERS(key.modifiers) | MOD_NOREPEAT;
         if unsafe { RegisterHotKey(Some(window.0), id as i32, modifiers, key.vk) }.is_err() {
@@ -487,7 +497,7 @@ fn look_for_news() {
 /// Opens the settings at the new version. For any thread.
 pub fn open_update() {
     unsafe {
-        if let Ok(window) = FindWindowW(w!("Crust"), None) {
+        if let Ok(window) = FindWindowW(w!("Afterframe"), None) {
             let _ = PostMessageW(Some(window), WM_COMMAND, WPARAM(UPDATE), LPARAM(0));
         }
     }
@@ -519,7 +529,7 @@ fn watch(window: HWND) {
 
 /// Written on every start, so it is still right after the app was moved.
 fn set_autostart(on: bool, turned_on: bool) {
-    let (key, name) = (w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("Crust"));
+    let (key, name) = (w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run"), w!("Afterframe"));
     unsafe {
         if !on {
             let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, key, name);
@@ -543,6 +553,9 @@ fn command(window: HWND, id: usize) {
             let folder = APP.with_borrow(|a| a.as_ref().unwrap().config.output.clone());
             let _ = std::fs::create_dir_all(&folder);
             open(&folder);
+        }
+        OVERLAY | CORNER | DETAIL => {
+            if let Err(e) = overlay::action(id) { log(&format!("Overlay: {e}")); }
         }
         SETTINGS => open_settings(),
         UPDATE => {
@@ -646,7 +659,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         let class = WNDCLASSW {
             lpfnWndProc: Some(on_message),
             hInstance: instance,
-            lpszClassName: w!("Crust"),
+            lpszClassName: w!("Afterframe"),
             ..Default::default()
         };
         RegisterClassW(&class);
@@ -654,7 +667,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         let hwnd = CreateWindowExW(
             WINDOW_EX_STYLE(0),
             class.lpszClassName,
-            w!("Crust"),
+            w!("Afterframe"),
             WINDOW_STYLE(0),
             0,
             0,
@@ -696,7 +709,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         if config.auto_on_off {
             SetTimer(Some(hwnd), 1, 3000, None);
         }
-        SetTimer(Some(hwnd), NEWS, NEWS_FIRST, None);
+        // Local builds have no update feed.
         if on {
             SetTimer(Some(hwnd), TRIM, 4000, None);
         }
@@ -780,10 +793,10 @@ fn start() -> std::result::Result<(), String> {
     let on = arguments.first().is_none_or(|a| a != "off");
     let skip = arguments.get(1).and_then(|a| a.parse().ok()).unwrap_or(0);
     let single = unsafe {
-        let single = CreateMutexW(None, false, w!("cRustSingleInstance"));
+        let single = CreateMutexW(None, false, w!("AfterframeSingleInstance"));
         if GetLastError() == ERROR_ALREADY_EXISTS {
             // Opened again: the running one shows its settings.
-            if let Ok(running) = FindWindowW(w!("Crust"), None) {
+            if let Ok(running) = FindWindowW(w!("Afterframe"), None) {
                 let mut process = 0;
                 GetWindowThreadProcessId(running, Some(&mut process));
                 let _ = AllowSetForegroundWindow(process);
@@ -791,7 +804,7 @@ fn start() -> std::result::Result<(), String> {
                     return Ok(());
                 }
             }
-            return Err("Crust is already running. Right-click its icon near the clock to turn it on or off.".into());
+            return Err("Afterframe is already running. Right-click its icon near the clock to turn it on or off.".into());
         }
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
         // The folder picker only works on this kind of thread.
@@ -799,17 +812,17 @@ fn start() -> std::result::Result<(), String> {
         single
     };
     trim_log(&report::log_file());
-    log(&format!("Crust {} is {}", env!("CARGO_PKG_VERSION"), if on { "on" } else { "off" }));
+    log(&format!("Afterframe {} is {}", env!("CARGO_PKG_VERSION"), if on { "on" } else { "off" }));
     // Opened by the user, not turned on or off by the process before this one, which tells it by itself.
     let updated = arguments.get(2).is_some_and(|a| a == "updated");
     let mut opened = arguments.is_empty() || updated;
     // Windows starts it with only "on" or "off". Turning it on or off gives two arguments.
     FRESH.store(arguments.len() < 2, Ordering::Relaxed);
     if updated {
-        toast::show("Crust is updated", if on { Look::On } else { Look::Off }, None);
+        toast::show("Afterframe is updated", if on { Look::On } else { Look::Off }, None);
         std::thread::spawn(update::clean_up);
     } else if opened {
-        toast::show("Crust is on", Look::On, None);
+        toast::show("Afterframe is on", Look::On, None);
     }
     loop {
         run(on, std::mem::take(&mut opened), skip)?;
@@ -828,7 +841,7 @@ fn start() -> std::result::Result<(), String> {
                 });
             }
             start_again(&[if on { "off" } else { "on" }, &SKIP.get().to_string()])?;
-            let toast = if on { toast::show("Crust is off", Look::Off, None) } else { toast::show("Crust is on", Look::On, None) };
+            let toast = if on { toast::show("Afterframe is off", Look::Off, None) } else { toast::show("Afterframe is on", Look::On, None) };
             let volume = config::load(&config::file(&app_folder()), false).map_or(100, |c| c.own_volume);
             sound::play(if on { sound::OFF } else { sound::ON }, volume);
             let _ = toast.join();
@@ -844,7 +857,7 @@ fn main() {
     if let Err(e) = start() {
         log(&e);
         let text = HSTRING::from(e);
-        unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Crust"), MB_ICONERROR) };
+        unsafe { MessageBoxW(None, PCWSTR(text.as_ptr()), w!("Afterframe"), MB_ICONERROR) };
     }
 }
 
@@ -854,7 +867,7 @@ mod tests {
 
     #[test]
     fn a_long_log_keeps_its_newest_lines() {
-        let file = std::env::temp_dir().join(format!("crust-log-{}.txt", std::process::id()));
+        let file = std::env::temp_dir().join(format!("afterframe-log-{}.txt", std::process::id()));
         std::fs::write(&file, "short\n").unwrap();
         trim_log(&file);
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "short\n");

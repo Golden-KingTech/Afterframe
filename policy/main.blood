@@ -1,0 +1,20 @@
+namespace afterframe
+
+pub fn modifier(n: i32) -> i32 {
+    if n <= 5 { 6 } else { 2 }
+}
+
+pub fn binding(n: i32) -> str {
+    let vk = 111 + n
+    let mods = modifier(n)
+    "($mods, $vk)"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("[${binding(1)}, ${binding(2)}, ${binding(3)}, ${binding(4)}, ${binding(5)}, ${binding(6)}, ${binding(7)}, ${binding(8)}, ${binding(9)}, ${binding(10)}]\n")?
+}
+
+test "overlay and replay defaults" {
+    assert binding(5) == "(6, 116)"
+    assert binding(10) == "(2, 121)"
+}

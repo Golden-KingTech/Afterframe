@@ -1,0 +1,4 @@
+Package {
+    name: "afterframe"
+    entry: "afterframe.main"
+}

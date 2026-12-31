@@ -40,13 +40,18 @@ pub struct Config {
     pub mic_device: String,
     /// Also saves the game and the microphone as sound files of their own, for editing.
     pub mic_file: bool,
-    /// Of the sounds Crust itself makes.
+    /// Of the sounds Afterframe itself makes.
     pub own_volume: u32,
     pub save_key: Hotkey,
     pub record_key: Hotkey,
     pub on_off_key: Hotkey,
     pub discord_key: Hotkey,
     /// Only taken while the microphone is recorded.
+    pub overlay_key: Hotkey,
+    pub corner_key: Hotkey,
+    pub detail_key: Hotkey,
+    pub folder_key: Hotkey,
+    pub settings_key: Hotkey,
     pub mic_key: Hotkey,
     /// Starts without the settings window.
     pub autostart: bool,
@@ -90,7 +95,7 @@ impl Hotkey {
         symbol(self.vk).map_or(self.text.clone(), |s| words(self.modifiers) + &s.to_string())
     }
 
-    /// Windows gives the key to Crust alone, so it stops working everywhere else.
+    /// Windows gives the key to Afterframe alone, so it stops working everywhere else.
     pub fn takes_a_key(&self) -> bool {
         !(0x70..=0x87).contains(&self.vk) && self.modifiers & 3 == 0
     }
@@ -100,7 +105,7 @@ impl Hotkey {
 pub fn file(folder: &Path) -> PathBuf {
     let file = folder.join("config.txt");
     let other = std::fs::read(&file).is_ok_and(|t| !t.is_empty() && !String::from_utf8_lossy(&t).contains("replay_seconds"));
-    if other { folder.join("crust-config.txt") } else { file }
+    if other { folder.join("afterframe-config.txt") } else { file }
 }
 
 /// Reads the config, creating it on first run. no_chip picks lighter settings for that first run.
@@ -125,6 +130,11 @@ fn folder_of(path: &Path) -> &Path {
 }
 
 fn defaults(base: &Path) -> Config {
+    const BINDINGS: [(u32,u32);10] = include!("../policy/defaults.in");
+    let key = |i:usize| {
+        let (mods, vk) = BINDINGS[i - 1];
+        hotkey_from(mods,vk).unwrap()
+    };
     Config {
         replay_seconds: 60,
         bitrate_mbps: 20,
@@ -145,11 +155,16 @@ fn defaults(base: &Path) -> Config {
         mic_device: String::new(),
         mic_file: false,
         own_volume: 100,
-        save_key: hotkey_from(2, 0x79).unwrap(),
-        record_key: hotkey_from(2, 0x78).unwrap(),
-        on_off_key: hotkey_from(2, 0x77).unwrap(),
-        discord_key: hotkey_from(2, 0x76).unwrap(),
-        mic_key: hotkey_from(2, 0x75).unwrap(),
+        save_key: key(10),
+        record_key: key(9),
+        on_off_key: key(8),
+        discord_key: key(7),
+        overlay_key: key(5),
+        corner_key: key(4),
+        detail_key: key(3),
+        folder_key: key(2),
+        settings_key: key(1),
+        mic_key: key(6),
         autostart: false,
         autostart_on: false,
         auto_on_off: false,
@@ -168,9 +183,9 @@ fn to_text(c: &Config, base: &Path) -> String {
         Err(_) => &c.output,
     };
     format!(
-        "# Written by the settings window. Right-click the Crust icon near the clock, then Settings.\n\
-         replay_seconds = {}\nbitrate_mbps = {}\nfps = {}\nmonitor = {}\nvideo_size = {size}\nstretch = {}\nhevc = {}\nmouse = {}\nreplay_in = {}\npc_sound = {}\ngame_sound_only = {}\npc_volume = {}\nmic = {}\nmic_muted = {}\nmic_volume = {}\nmic_device = {}\nmic_own_file = {}\ncrust_volume = {}\n\
-         save_replay_key = {}\nrecord_key = {}\non_off_key = {}\ndiscord_copy_key = {}\nmic_key = {}\nstart_with_windows = {}\nstart_turned_on = {}\nauto_on_off = {}\noutput_folder = {}\ndesktop_folder = {}\nsettings_window_size = {}x{}\n",
+        "# Written by the settings window. Right-click the Afterframe icon near the clock, then Settings.\n\
+         replay_seconds = {}\nbitrate_mbps = {}\nfps = {}\nmonitor = {}\nvideo_size = {size}\nstretch = {}\nhevc = {}\nmouse = {}\nreplay_in = {}\npc_sound = {}\ngame_sound_only = {}\npc_volume = {}\nmic = {}\nmic_muted = {}\nmic_volume = {}\nmic_device = {}\nmic_own_file = {}\nafterframe_volume = {}\n\
+         save_replay_key = {}\nrecord_key = {}\non_off_key = {}\ndiscord_copy_key = {}\noverlay_key = {}\ncorner_key = {}\ndetail_key = {}\nfolder_key = {}\nsettings_key = {}\nmic_key = {}\nstart_with_windows = {}\nstart_turned_on = {}\nauto_on_off = {}\noutput_folder = {}\ndesktop_folder = {}\nsettings_window_size = {}x{}\n",
         c.replay_seconds,
         c.bitrate_mbps,
         c.fps,
@@ -192,6 +207,11 @@ fn to_text(c: &Config, base: &Path) -> String {
         c.record_key.saved(),
         c.on_off_key.saved(),
         c.discord_key.saved(),
+        c.overlay_key.saved(),
+        c.corner_key.saved(),
+        c.detail_key.saved(),
+        c.folder_key.saved(),
+        c.settings_key.saved(),
         c.mic_key.saved(),
         if c.autostart { "on" } else { "off" },
         if c.autostart_on { "on" } else { "off" },
@@ -246,11 +266,16 @@ fn parse(text: &str, base: &Path) -> Result<Config, String> {
             "mic_volume" => c.mic_volume = number(*MIC_VOLUMES.start(), *MIC_VOLUMES.end())?,
             "mic_device" => c.mic_device = value.into(),
             "mic_own_file" => c.mic_file = switch()?,
-            "crust_volume" => c.own_volume = number(*OWN_VOLUMES.start(), *OWN_VOLUMES.end())?,
+            "afterframe_volume" | "crust_volume" => c.own_volume = number(*OWN_VOLUMES.start(), *OWN_VOLUMES.end())?,
             "save_replay_key" => c.save_key = parse_hotkey(value)?,
             "record_key" => c.record_key = parse_hotkey(value)?,
             "on_off_key" => c.on_off_key = parse_hotkey(value)?,
             "discord_copy_key" => c.discord_key = parse_hotkey(value)?,
+            "overlay_key" => c.overlay_key = parse_hotkey(value)?,
+            "corner_key" => c.corner_key = parse_hotkey(value)?,
+            "detail_key" => c.detail_key = parse_hotkey(value)?,
+            "folder_key" => c.folder_key = parse_hotkey(value)?,
+            "settings_key" => c.settings_key = parse_hotkey(value)?,
             "mic_key" => c.mic_key = parse_hotkey(value)?,
             "start_with_windows" => c.autostart = switch()?,
             "start_turned_on" => c.autostart_on = switch()?,
@@ -270,6 +295,13 @@ fn parse(text: &str, base: &Path) -> Result<Config, String> {
     if taken.contains(&&c.mic_key) {
         let free = (0x70..=0x7B).filter_map(|vk| hotkey_from(2, vk).ok()).find(|k| !taken.contains(&k));
         c.mic_key = free.unwrap();
+    }
+    let mut used = vec![c.save_key.clone(), c.record_key.clone(), c.on_off_key.clone(), c.discord_key.clone(), c.mic_key.clone()];
+    for key in [&mut c.overlay_key, &mut c.corner_key, &mut c.detail_key, &mut c.folder_key, &mut c.settings_key] {
+        if used.contains(key) {
+            *key = (0x70..=0x7B).filter_map(|v| hotkey_from(2,v).ok()).find(|v| !used.contains(v)).unwrap();
+        }
+        used.push(key.clone());
     }
     Ok(c)
 }
@@ -376,7 +408,7 @@ mod tests {
 
     #[test]
     fn leaves_the_file_of_another_program_alone() {
-        let folder = std::env::temp_dir().join(format!("crust-config-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-config-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let normal = folder.join("config.txt");
         assert_eq!(file(&folder), normal);
@@ -384,7 +416,7 @@ mod tests {
         assert_eq!(file(&folder), normal, "its own");
         std::fs::write(&normal, "customProcName=false\r\n").unwrap();
         let own = file(&folder);
-        assert_eq!(own, folder.join("crust-config.txt"));
+        assert_eq!(own, folder.join("afterframe-config.txt"));
         load(&own, false).unwrap();
         assert_eq!(std::fs::read_to_string(&normal).unwrap(), "customProcName=false\r\n");
         let _ = std::fs::remove_dir_all(&folder);
@@ -430,6 +462,15 @@ mod tests {
         let mic = |text| parse(text, Path::new(".")).unwrap().mic_key.text;
         assert_eq!(mic("record_key = Ctrl+F9"), "Ctrl+F6");
         assert_eq!(mic("record_key = Ctrl+F6\nsave_replay_key = Ctrl+F1"), "Ctrl+F2");
+    }
+
+    #[test]
+    fn overlay_bindings_roundtrip_and_avoid_legacy_keys() {
+        let base = Path::new(".");
+        let c = parse("save_replay_key = Ctrl+Shift+F5\ncorner_key = Alt+Shift+K", base).unwrap();
+        assert_ne!(c.save_key, c.overlay_key);
+        assert_eq!(c.corner_key.modifiers, 5);
+        assert_eq!(parse(&to_text(&c, base), base).unwrap(), c);
     }
 
     #[test]
