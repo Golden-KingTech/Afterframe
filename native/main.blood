@@ -1,0 +1,19 @@
+namespace afterframe
+extern service Win {
+    fn tick() -> u64 = "GetTickCount64"
+    fn msg(h:u64, @ptr text:[u8], @ptr title:[u8], style:u32) -> i32 = "MessageBoxA"
+}
+fn z(s:str) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(64)
+    b.push_str(s)
+    b.push_byte(0)
+    b.into_vec()
+}
+pub fn main() {
+    provide { Win } {
+        let n = Win.tick()
+        let v = z("Afterframe $n")
+        let _ = Win.msg(0,v.view_of(),v.view_of(),0)
+    }
+}
+test "bytes" { assert z("ABC").len() == 4 }

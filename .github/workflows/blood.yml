@@ -1,0 +1,33 @@
+name: Blood desktop
+on:
+  push:
+    branches: [blood-desktop]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 18
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: native
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Windows Blood toolchain
+        run: |
+          $zip="$env:RUNNER_TEMP/blood.zip"
+          curl.exe -fsSL --retry 2 https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-windows-x86_64.zip -o $zip
+          if ((Get-FileHash $zip).Hash -ne '4ccd1918b849cb54553112a2b00e8241a4e9b2b5f195dd6adef20937a86e1ab2') { throw "Unexpected compiler" }
+          Expand-Archive $zip "$env:RUNNER_TEMP/compiler"
+          $compiler=(Get-ChildItem "$env:RUNNER_TEMP/compiler" -Recurse -Filter blood.exe | Select-Object -First 1).FullName
+          & $compiler --version
+          "COMPILER=$compiler" >> $env:GITHUB_ENV
+      - name: Build
+        run: |
+          & $env:COMPILER build afterframe.main -o Afterframe.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $env:COMPILER test
