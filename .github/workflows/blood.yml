@@ -36,7 +36,20 @@ jobs:
           & $env:COMPILER check --all-errors
           & $env:COMPILER build afterframe.main --all-errors -o Afterframe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item ../icon/Afterframe.ico .
           & $env:COMPILER test
+      - name: Render off-screen UI checks
+        if: always()
+        run: |
+          mkdir previews
+          0..7 | ForEach-Object {
+            .\ffmpeg.exe -loglevel error -f rawvideo -pix_fmt bgra -s 840x636 -i "preview-$_.bgra" -vf format=rgb24 -frames:v 1 "previews/Afterframe-$_.png"
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Interface
+          path: native/previews/
       - name: Exercise desktop startup
         run: |
           Copy-Item ../icon/Afterframe.ico .

@@ -24,3 +24,46 @@ test "six seconds of synthetic frames produce a saved replay" {
         assert has(a.destination)
     }
 }
+fn little(mut b:std.bytes.Bytes,n:u32) {
+    b.push_byte((n%256).to_u8())
+    b.push_byte((n/256%256).to_u8())
+    b.push_byte((n/65536%256).to_u8())
+    b.push_byte((n/16777216).to_u8())
+}
+fn render(mut a:Studio,i:i32) needs { Win } {
+    let screen=Win.dc(0)
+    let mem=Win.mem(screen)
+    let bmp=Win.bitmap(screen,840,636)
+    let old=Win.pick(mem,bmp)
+    let _=Win.mode(mem,1)
+    let _=Win.pick(mem,Win.stock(8))
+    let ico=Win.icon(0,z("Afterframe.ico").view_of(),1,128,128,16)
+    let v=View {dc:mem,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
+    a.page=i
+    if i==7 { intro(v,6200) } else { home(mut v,a,1000) }
+    let _=Win.pick(mem,old)
+    let meta=std.bytes.Bytes.with_capacity(48)
+    little(mut meta,40)
+    little(mut meta,840)
+    little(mut meta,636)
+    little(mut meta,2097153)
+    meta.resize(48,0)
+    let data=std.bytes.Bytes.zeroed(2136960)
+    assert Win.pixels(mem,bmp,0,636,mut data.slice_mut(0,2136960),mut meta.slice_mut(0,48),0)==636
+    let f=Win.getFile(z("preview-$i.bgra").view_of(),1073741824,1,0,2,128,0)
+    let written:u32=0
+    let _=Win.writeFile(f,data.view_of(),2136960,mut written,0)
+    assert written==2136960
+    let _=Win.close(f)
+    let _=Win.dispose(bmp)
+    let _=Win.freeDC(mem)
+    let _=Win.release(0,screen)
+}
+test "render all settings pages and splash off screen" {
+    provide { Win } {
+        let keys:Vec<i32> = []
+        for i in 0..14 { keys.push(initial(i.to_i32())) }
+        let a=Studio {keys}
+        for i in 0..8 { render(mut a,i.to_i32()) }
+    }
+}
