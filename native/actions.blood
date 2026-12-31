@@ -20,7 +20,8 @@ fn action(mut a:Studio,i:i32,hwnd:u64) needs { Win } {
         if a.start>=0 { a.note="Finish recording first"
             return }
         if a.worker!=0 { finish(mut a) } else { begin(mut a) }
-    } else if i==3 { convertClip(mut a,1) }
+    } else if i==3 { if a.saving==0 { convertClip(mut a,1)
+        if a.saving!=0 { a.started=1 } } }
     else if i==4 {
         if a.start>=0 || a.saving!=0 { a.note="Finish recording or export before switching mic"
             return }
@@ -77,18 +78,18 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
         a.note="Press a key combination or Esc to cancel"
         return
     }
-    if id>=20 && id<=29 && a.worker!=0 {
+    if ((id>=20 && id<=29) || (id>=50 && id<=53)) && a.worker!=0 {
         a.note="Turn off replay before changing capture settings"
         return
     }
     match id {
-        20=>{ a.length=(a.length+1)%6
+        20=>{ a.length=(a.length+1)%10
             put("length",a.length) },
-        21=>{ a.rate=(a.rate+1)%4
+        21=>{ a.rate=(a.rate+1)%5
             put("rate",a.rate) },
-        22=>{ a.limit=(a.limit+1)%4
+        22=>{ a.limit=(a.limit+1)%5
             put("limit",a.limit) },
-        23=>{ a.quality=(a.quality+1)%6
+        23=>{ a.quality=(a.quality+1)%9
             put("quality",a.quality) },
         24=>{ a.encoder=(a.encoder+1)%7
             put("encoder",a.encoder) },
@@ -109,6 +110,22 @@ fn change(mut a:Studio,id:i32,h:u64) needs { Win } {
             put("intro",a.intro) },
         32=>{ a.theme=(a.theme+1)%3
             put("theme",a.theme) },
+        50=>{ a.stretch=1-a.stretch
+            put("stretch",a.stretch) },
+        51=>{ a.tracks=1-a.tracks
+            put("tracks",a.tracks) },
+        52=>{ a.mix=(a.mix+1)%9
+            put("mix",a.mix) },
+        53=>{ a.autoGame=1-a.autoGame
+            put("auto",a.autoGame) },
+        48=>{ a.note=if copyFile(h,clip(a.selection)) { "Clip copied to clipboard" } else { "Unable to copy" } },
+        49=>{ if a.selection>0 && a.saving==0 && has(clip(a.selection)) && confirm(h,"Permanently delete this clip?") {
+            if Win.remove(z(clip(a.selection)).view_of())!=0 { a.note="Clip deleted"
+                put("star${a.selection}",0)
+                a.fav=0
+                selectClip(mut a,a.selection-1)
+            }
+        } },
         40=>selectClip(mut a,a.selection-1),
         41=>selectClip(mut a,a.selection+1),
         42=>{ if a.selection>0 {

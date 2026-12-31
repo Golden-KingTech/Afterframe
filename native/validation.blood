@@ -24,12 +24,6 @@ test "six seconds of synthetic frames produce a saved replay" {
         assert has(a.destination)
     }
 }
-fn little(mut b:std.bytes.Bytes,n:u32) {
-    b.push_byte((n%256).to_u8())
-    b.push_byte((n/256%256).to_u8())
-    b.push_byte((n/65536%256).to_u8())
-    b.push_byte((n/16777216).to_u8())
-}
 fn render(mut a:Studio,i:i32) needs { Win } {
     let screen=Win.dc(0)
     let mem=Win.mem(screen)
@@ -45,7 +39,7 @@ fn render(mut a:Studio,i:i32) needs { Win } {
     let meta=std.bytes.Bytes.with_capacity(48)
     little(mut meta,40)
     little(mut meta,840)
-    little(mut meta,636)
+    little(mut meta,4294966660)
     little(mut meta,2097153)
     meta.resize(48,0)
     let data=std.bytes.Bytes.zeroed(2136960)

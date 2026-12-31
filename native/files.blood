@@ -55,3 +55,9 @@ fn readFrames() -> i32 needs { Win } {
     }
     frames
 }
+fn little(mut b:std.bytes.Bytes,n:u32) {
+    b.push_byte((n%256).to_u8())
+    b.push_byte((n/256%256).to_u8())
+    b.push_byte((n/65536%256).to_u8())
+    b.push_byte((n/16777216).to_u8())
+}

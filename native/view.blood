@@ -11,11 +11,27 @@ fn status(a:Studio) -> str {
     else { "STANDBY" }
 }
 fn card(v:View,x:i32,y:i32,w:i32,h:i32,r:i32,fill:u32) needs { Win } {
-    paint(v.dc,x,y,w,h,r,0x523b31)
-    paint(v.dc,x+1,y+1,w-2,h-2,r-1,fill)
+    paint(v.dc,x,y,w,h,r,0x634b3a)
+    let mask=Win.rounded(x+1,y+1,x+w-1,y+h-1,2*r-2,2*r-2)
+    let _=Win.clipTo(v.dc,mask)
+    let old=Win.pick(v.dc,Win.stock(18))
+    for j in 0..20 {
+        let i=j.to_i32()
+        let light=(19-j.to_u32())
+        let tint=fill+light*0x010101
+        let _=Win.brushColor(v.dc,tint)
+        let _=Win.round(v.dc,x,y+i*h/20,x+w,y+(i+1)*h/20+1,0,0)
+    }
+    let _=Win.pick(v.dc,old)
+    let _=Win.clipTo(v.dc,0)
+    let _=Win.dispose(mask)
 }
 fn logo(v:View,x:i32,y:i32,n:i32) needs { Win } {
+    let mask=Win.rounded(x,y,x+n,y+n,n/2,n/2)
+    let _=Win.clipTo(v.dc,mask)
     let _=Win.drawIcon(v.dc,x,y,v.logo,n,n,0,0,3)
+    let _=Win.clipTo(v.dc,0)
+    let _=Win.dispose(mask)
 }
 fn inside(v:View,x:i32,y:i32,w:i32,h:i32) -> bool {
     v.x>=x && v.y>=y && v.x<x+w && v.y<y+h
@@ -23,7 +39,7 @@ fn inside(v:View,x:i32,y:i32,w:i32,h:i32) -> bool {
 fn button(mut v:View,id:i32,x:i32,y:i32,w:i32,h:i32,t:str,lit:bool) needs { Win } {
     let over=inside(v,x,y,w,h)
     if over { v.hit=id }
-    let bg=if over { 0x694536 } else if lit { 0x514123 } else { 0x36231c }
+    let bg=if over { 0x775139 } else if lit { 0x4c3720 } else { 0x38261d }
     card(v,x,y,w,h,12,bg)
     label(v.dc,x+13,y+h/2-9,t,v.normal,if lit || over { v.hue } else { 0xffefe7 })
 }
@@ -44,7 +60,8 @@ fn backdrop(v:View) needs { Win } {
         let n=i.to_i32()
         paint(v.dc,210,2+9*n,624,10,0,0x34201a-i.to_u32()/4*0x010101)
     }
-    paint(v.dc,0,0,207,636,18,0x1d100c)
+    card(v,0,0,207,636,18,0x190d09)
+    paint(v.dc,225,66,583,1,0,0x604737)
 }
 fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     backdrop(v)
@@ -53,7 +70,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     logo(v,19,21,34)
     label(v.dc,63,23,"Afterframe",v.bold,0xfff7ef)
     let y=98+48*a.from+48*(a.page-a.from)*p/1000
-    paint(v.dc,14,y,178,42,14,0x463626)
+    card(v,14,y,178,42,14,0x463626)
     paint(v.dc,15,y+10,4,22,2,v.hue)
     for idx in 0..7 {
         let i=idx.to_i32()
@@ -65,8 +82,8 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     }
     label(v.dc,24,463,"CAPTURE FPS",v.small,0xc6ad99)
     label(v.dc,24,482,"${a.measured}",v.large,v.hue)
-    label(v.dc,99,463,"PING",v.small,0xc6ad99)
-    label(v.dc,99,489,a.ping,v.normal,0xffffff)
+    label(v.dc,122,463,"PING",v.small,0xc6ad99)
+    label(v.dc,122,489,a.ping,v.normal,0xffffff)
     button(mut v,2,16,551,174,50,if a.worker==0 { "Turn on replay" } else { "Turn off replay" },true)
     label(v.dc,227,24,name(a.page),v.large,0xffffff)
     button(mut v,250,738,16,39,34,"_",false)
@@ -79,7 +96,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
         4=>"DISPLAY   /   click-through status",5=>"PREFERENCES   /   saved automatically",_=>"QUICK GUIDE"
     }
     label(v.dc,229,81,sub,v.small,v.hue)
-    card(v,223,113+v.slide,586,402,20,0x302019)
+    card(v,223,113+v.slide,586,402,20,0x302018)
     match a.page {
         0=>{
             row(mut v,20,0,"Instant replay","${seconds(a.length)} seconds")
@@ -102,16 +119,20 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
             button(mut v,3,245,354,168,41,"720p share copy",true)
             button(mut v,44,423,354,168,41,"Last 5s GIF",false)
             button(mut v,45,601,354,180,41,"Trim last 15s",false)
-            button(mut v,8,245,431,255,42,"Open recordings folder",false)
-            button(mut v,13,511,431,270,42,"Save desktop screenshot",false)
+            button(mut v,8,245,431,120,42,"Open folder",false)
+            button(mut v,48,373,431,119,42,"Copy file",false)
+            button(mut v,49,500,431,118,42,"Delete",false)
+            button(mut v,13,626,431,155,42,"Screenshot",false)
         },
         2=>{
             row(mut v,27,0,"Microphone",audioName(a.mic))
             row(mut v,28,1,"Desktop / Stereo Mix",audioName(a.stereo))
             row(mut v,29,2,"Mic gain","${a.volume*25}%")
-            info(v,329,"Select the Stereo Mix or loopback input for desktop audio.")
-            info(v,357,"Leave both inputs off for silent video. Devices must support DirectShow.")
-            info(v,385,"Changing the mic during replay clears the rolling buffer.")
+            row(mut v,52,3,"Desktop gain","${a.mix*25}%")
+            row(mut v,51,4,"Separate audio files",option(a.tracks))
+            info(v,407,"Select the Stereo Mix or loopback input for desktop audio.")
+            info(v,433,"Leave both inputs off for silent video. Devices must support DirectShow.")
+            info(v,459,"Changing the mic during replay clears the rolling buffer.")
         },
         3=>{
             for idx in 0..14 {
@@ -135,9 +156,10 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
             row(mut v,31,0,"Ten-second intro",option(a.intro))
             row(mut v,32,1,"Accent",match a.theme {0=>"Glacier",1=>"Lilac",_=>"Apricot"})
             row(mut v,8,2,"Storage","Open Clips")
-            info(v,345,"Afterframe   /   Blood desktop preview")
-            info(v,377,"Local files only. Replay uses temporary video segments on disk.")
-            info(v,409,"Use the minus button to keep capture running in the background.")
+            row(mut v,50,3,"Stretch to 16:9",option(a.stretch))
+            row(mut v,53,4,"Auto replay in Roblox",option(a.autoGame))
+            info(v,405,"Local files only. Replay uses temporary video segments on disk.")
+            info(v,434,"Use the minus button to keep capture running in the background.")
         },
         _=>{
             info(v,146,"01    Install FFmpeg next to Afterframe.exe with Get-FFmpeg.cmd.")

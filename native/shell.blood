@@ -1,0 +1,75 @@
+namespace afterframe
+fn quad(mut b:std.bytes.Bytes,v:u64) {
+    little(mut b,(v%4294967296).to_u32())
+    little(mut b,(v/4294967296).to_u32())
+}
+fn notify(h:u64,ico:u64,op:u32,state:str) -> bool needs { Win } {
+    let b=std.bytes.Bytes.with_capacity(528)
+    little(mut b,528)
+    little(mut b,0)
+    quad(mut b,h)
+    little(mut b,1)
+    little(mut b,7)
+    little(mut b,32781)
+    little(mut b,0)
+    quad(mut b,ico)
+    b.push_str("Afterframe   /   $state")
+    b.resize(528,0)
+    Win.tray(op,b.view_of())!=0
+}
+fn trayMenu(h:u64) -> i32 needs { Win } {
+    let m=Win.menu()
+    let _=Win.item(m,0,10,z("Open Afterframe").view_of())
+    let _=Win.item(m,0,1,z("Save replay").view_of())
+    let _=Win.item(m,0,2,z("Start / stop recording").view_of())
+    let _=Win.item(m,0,3,z("Toggle replay").view_of())
+    let _=Win.item(m,0,6,z("Toggle overlay").view_of())
+    let _=Win.item(m,0,9,z("Open clips").view_of())
+    let _=Win.item(m,0,11,z("Mark highlight").view_of())
+    let pt=Point {}
+    let _=Win.cursor(mut pt)
+    let _=Win.focus(h)
+    let n=Win.popup(m,258,pt.x,pt.y,0,h,0)
+    let _=Win.freeMenu(m)
+    n-1
+}
+fn copyFile(h:u64,p:str) -> bool needs { Win } {
+    if !has(p) { return false }
+    let buf=std.bytes.Bytes.zeroed(32768)
+    let i=Win.path(0,mut buf.slice_mut(0,32768),32768).to_u64()
+    while i>0 && buf.view_of()[i-1]!=92 { i-=1 }
+    if i==0 { return false }
+    buf.resize(i,0)
+    buf.push_str(p)
+    buf.push_byte(0)
+    let mem=Win.globalAlloc(66,buf.len()+21)
+    if mem==0 { return false }
+    let ptr=Win.globalLock(mem)
+    if ptr==0 { let _=Win.globalFree(mem)
+        return false }
+    // DROPFILES: 20-byte header, ANSI file name and an extra NUL from GMEM_ZEROINIT.
+    let head:Vec<u8> = [20,0]
+    let _=Win.memcpy(ptr,head.view_of())
+    let _=Win.memcpy(ptr+20,buf.view_of())
+    let _=Win.globalUnlock(mem)
+    let ok=false
+    if Win.clipboard(h)!=0 {
+        if Win.clearClipboard()!=0 { ok=Win.copyData(15,mem)!=0 }
+        let _=Win.closeClipboard()
+    }
+    if !ok { let _=Win.globalFree(mem) }
+    ok
+}
+fn gameWatch(mut a:Studio,t:u64) needs { Win } {
+    if a.autoGame==0 || t<a.checkGame+2000 { return }
+    a.checkGame=t
+    let game=Win.findGame(0,z("Roblox").view_of())
+    if game!=0 && Win.active()==game && a.managed==0 && a.worker==0 && a.saving==0 {
+        a.managed=1
+        begin(mut a)
+    }
+    if game==0 && a.managed!=0 && a.start<0 && a.saving==0 {
+        if a.worker!=0 { finish(mut a) }
+        a.managed=0
+    }
+}

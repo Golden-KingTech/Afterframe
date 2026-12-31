@@ -19,6 +19,8 @@ fn run() needs { Win } {
     let _=Win.send(h,128,1,ico)
     let view=View {dc:0,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
     let a=load()
+    let tray=notify(h,ico,0,"Standby")
+    let flag:i32=0
     let start=Win.tick()
     let _=Win.show(h,5)
     let skip=a.intro==0
@@ -36,7 +38,14 @@ fn run() needs { Win } {
     while Win.valid(h)!=0 {
         let t=Win.tick()
         while Win.peek(mut msg,0,0,0,1)!=0 {
-            if msg.id==786 && msg.wp>=100 && msg.wp<114 {
+            if msg.id==32781 {
+                if msg.lp==514 { action(mut a,9,h) }
+                if msg.lp==517 {
+                    let n=trayMenu(h)
+                    if n>=0 { action(mut a,n,h) }
+                }
+                repaint=true
+            } else if msg.id==786 && msg.wp>=100 && msg.wp<114 {
                 action(mut a,msg.wp.to_i32()-100,h)
                 repaint=true
             } else {
@@ -57,6 +66,14 @@ fn run() needs { Win } {
         if t>=a.lastCheck+200 {
             a.lastCheck=t
             poll(mut a,t)
+            if age>=11050 { gameWatch(mut a,t) }
+            let mode=if a.worker==0 {0} else if a.start>=0 {2} else {1}
+            if mode!=flag { flag=mode
+                let _=notify(h,ico,1,status(a)) }
+            if a.started==1 && a.saving==0 {
+                a.started=0
+                if copyFile(h,a.destination) { a.note="Share copy is ready to paste" }
+            }
         }
         let mouse=held(1)
         if !mouse { dragging=false }
@@ -112,6 +129,7 @@ fn run() needs { Win } {
     }
     if a.saving!=0 { let _=Win.pauseProc(a.saving,5000)
         poll(mut a,Win.tick()) }
+    let _=notify(h,ico,2,"Stopped")
     finish(mut a)
     let _=Win.destroy(panel)
     let _=Win.destroy(h)
