@@ -1,0 +1,70 @@
+namespace afterframe
+fn get(k:str,d:i32,hi:i32) -> i32 needs { Win } {
+    let n=Win.readInt(z("Afterframe").view_of(),z(k).view_of(),d,z(".\\Afterframe.ini").view_of())
+    if n>hi.to_u32() { d } else { n.to_i32() }
+}
+fn put(k:str,n:i32) needs { Win } {
+    Win.write(z("Afterframe").view_of(),z(k).view_of(),z("$n").view_of(),z(".\\Afterframe.ini").view_of())
+}
+fn option(n:i32) -> str { if n==0 { "Off" } else { "On" } }
+fn min(a:i32,b:i32) -> i32 { if a<b { a } else { b } }
+fn max(a:i32,b:i32) -> i32 { if a>b { a } else { b } }
+fn title(i:i32) -> str {
+    match i {
+        0 => "Save replay", 1 => "Record / stop", 2 => "Recorder power",
+        3 => "Share copy", 4 => "Mute mic", 5 => "Show overlay", 6 => "Next corner",
+        7 => "Overlay size", 8 => "Open folder", 9 => "Settings", 10 => "Highlight",
+        11 => "Last 15 seconds", 12 => "Last 30 seconds", 13 => "Screenshot", _ => "Unknown"
+    }
+}
+fn initial(i:i32) -> i32 {
+    if i < 5 { 512 + 121 - i } else if i < 10 { 1536 + 121 - i } else { 1536 + 118 + i - 10 }
+}
+fn chord(k:i32) -> str {
+    let m=k/256
+    let key=k%256
+    let out=""
+    if m&2 != 0 { out.push("Ctrl+") }
+    if m&1 != 0 { out.push("Alt+") }
+    if m&4 != 0 { out.push("Shift+") }
+    if key>=112 && key<=135 { out.push("F") } 
+    if key>=112 && key<=135 {
+        let n=key-111
+        out.push("$n")
+    } else if key>=65 && key<=90 {
+        let letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        out.push(std.text.from_utf8_lossy(std.bytes.of_str(letters)[(key-65).to_u64()..(key-64).to_u64()]))
+    } else if key>=48 && key<=57 {
+        let n=key-48
+        out.push("$n")
+    } else {
+        out.push(match key { 32=>"Space", 45=>"Insert",46=>"Delete",36=>"Home",35=>"End",33=>"PgUp",34=>"PgDn",_=>"Key $key" })
+    }
+    out
+}
+fn register(i:i32,k:i32) -> bool needs { Win } {
+    Win.hot(0,i+100,(k/256).to_u32() | 16384,(k%256).to_u32())!=0
+}
+fn held(k:i32) -> bool needs { Win } { Win.key(k)<0 }
+fn pressed() -> i32 needs { Win } {
+    let mods:i32=0
+    if held(17) { mods+=2 }
+    if held(16) { mods+=4 }
+    if held(18) { mods+=1 }
+    for i in 32..136 {
+        if ((i>=48 && i<=57) || (i>=65 && i<=90) || i>=112 || i==32 || i==35 || i==36 || i==45 || i==46 || i==33 || i==34) && held(i) { return mods*256+i }
+    }
+    0
+}
+fn fps(i:i32) -> i32 { match i { 0=>30,1=>60,2=>90,_=>120 } }
+fn seconds(i:i32) -> i32 { match i { 0=>15,1=>30,2=>60,3=>90,4=>120,_=>300 } }
+fn resolution(i:i32) -> str { match i { 0=>"Native",1=>"720p",2=>"1080p",_=>"1440p" } }
+fn bitrate(i:i32) -> i32 { match i { 0=>4,1=>8,2=>12,3=>18,4=>26,_=>40 } }
+fn codec(i:i32) -> str { match i { 0=>"libx264",1=>"h264_nvenc",2=>"h264_qsv",3=>"h264_amf",4=>"libx265",5=>"hevc_nvenc",_=>"hevc_qsv" } }
+test "unique shortcuts" {
+    for i in 0..14 {
+        for j in 0..i { assert initial(i)!=initial(j) }
+    }
+    assert chord(initial(0))=="Ctrl+F10"
+    assert chord(initial(5))=="Ctrl+Shift+F5"
+}

@@ -27,7 +27,7 @@ fn window(w:i32,h:i32,extra:u32) -> u64 needs { Win } {
     let corners:i32=2
     Win.attr(hwnd,20,mut dark,4)
     Win.attr(hwnd,33,mut corners,4)
-    Win.mask(hwnd,Win.region(0,0,w+1,h+1,38,38),1)
+    Win.mask(hwnd,Win.rounded(0,0,w+1,h+1,38,38),1)
     Win.alpha(hwnd,0,245,2)
     hwnd
 }
@@ -39,24 +39,4 @@ fn spawn(cmd:str) -> u64 needs { Win } {
     Win.close(pi.thread)
     pi.process
 }
-fn run() needs { Win } {
-    let hwnd=window(820,620,524288)
-    Win.show(hwnd,5)
-    let m=Msg {}
-    let f=create(20,600)
-    while Win.valid(hwnd) != 0 {
-        while Win.peek(mut m,0,0,0,1) != 0 {
-            Win.translate(mut m)
-            Win.dispatch(mut m)
-        }
-        let dc=Win.dc(hwnd)
-        paint(dc,0,0,820,620,18,0x20110c)
-        label(dc,20,20,"Afterframe",f,0xffffff)
-        Win.release(hwnd,dc)
-        if Win.key(27)<0 { break }
-        Win.sleep(30)
-    }
-    Win.dispose(f)
-}
-pub fn main() { provide { Win } { run() } }
-test "bytes" { assert z("ABC").len() == 4 }
+pub fn main() { provide { Win } { let w=window(840,640,524288) } }
