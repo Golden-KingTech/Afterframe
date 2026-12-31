@@ -4,13 +4,17 @@ test "six seconds of synthetic frames produce a saved replay" {
         assert has("ffmpeg.exe")
         let _=Win.folder(z("Replay").view_of(),0)
         let _=Win.folder(z("Clips").view_of(),0)
-        let a=Studio { keys:[], session:998812 }
+        let a=Studio { slots:pool(), keys:[], session:998812 }
         let worker=spawn("-y -f lavfi -i testsrc2=size=320x180:rate=30 -t 6 -g 30 -c:v libx264 -preset ultrafast -f segment -segment_time 1 -segment_format mpegts -reset_timestamps 1 Replay/998812-%d.ts")
         assert worker!=0
         assert Win.pauseProc(worker,30000)==0
         let _=Win.close(worker)
         assert has(part(a.session,5))
         a.current=6
+        a.ram=1
+        cachePart(mut a,2)
+        assert a.cached>0
+        assert !has(part(a.session,2))
         exportClip(mut a,2)
         assert a.saving!=0
         assert Win.pauseProc(a.saving,30000)==0
@@ -57,7 +61,7 @@ test "render all settings pages and splash off screen" {
     provide { Win } {
         let keys:Vec<i32> = []
         for i in 0..14 { keys.push(initial(i.to_i32())) }
-        let a=Studio {keys}
+        let a=Studio {slots:pool(),keys}
         for i in 0..8 { render(mut a,i.to_i32()) }
     }
 }

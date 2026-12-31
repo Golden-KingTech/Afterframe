@@ -66,6 +66,7 @@ extern service Win {
     fn path(x0: u64, @ptr mut x1: [u8], x2: u32) -> u32 = "GetModuleFileNameA"
     fn frame(x0: u64, mut x1: Rect) -> i32 = "GetClientRect"
     fn getFile(@ptr x0: [u8], x1: u32, x2: u32, x3: u64, x4: u32, x5: u32, x6: u64) -> u64 = "CreateFileA"
+    fn fileSize(x0: u64, x1: u64) -> u32 = "GetFileSize"
     fn writeFile(x0: u64, @ptr x1: [u8], x2: u32, mut x3: u32, x4: u64) -> i32 = "WriteFile"
     fn readFile(x0: u64, @ptr mut x1: [u8], x2: u32, mut x3: u32, x4: u64) -> i32 = "ReadFile"
     fn seek(x0: u64, x1: i32, x2: u64, x3: u32) -> u32 = "SetFilePointer"

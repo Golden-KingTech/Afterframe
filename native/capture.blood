@@ -53,6 +53,7 @@ fn trim(mut a:Studio,stop:i32) needs { Win } {
     while a.oldest<stop {
         let p=part(a.session,a.oldest)
         if has(p) && Win.remove(z(p).view_of())==0 { break }
+        discard(mut a,a.oldest)
         a.oldest+=1
     }
 }
@@ -74,8 +75,12 @@ fn exportClip(mut a:Studio,first:i32) needs { Win } {
     let start=max(a.oldest,first)
     if start>=a.current { a.note="Waiting for the first full second"
         return }
+    a.secondsSaved=a.current-start
     let list="ffconcat version 1.0\n"
-    for idx in start.to_u64()..a.current.to_u64() { list.push("file '${a.session}-$idx.ts'\n") }
+    for idx in start.to_u64()..a.current.to_u64() {
+        if !restore(a,idx.to_i32()) { a.note="Cannot read a replay segment"
+            return }
+        list.push("file '${a.session}-$idx.ts'\n") }
     if !saveText("Replay\\save.ffconcat",list) { a.note="Cannot write replay list"
         return }
     let i=a.last+1
@@ -100,7 +105,9 @@ fn convertClip(mut a:Studio,kind:i32) needs { Win } {
     a.exportKind=kind
     if kind==1 {
         a.destination="Clips\\Share-$i-$tag.mp4"
-        a.saving=spawn("-n -i $src -vf scale=-2:720 -c:v libx264 -preset veryfast -crf 27 -c:a aac -b:a 96k -movflags +faststart ${a.destination}")
+        let duration=max(1,min(get("duration-$i",120,9999999),120))
+        let kbps=min(6000,138000/duration-112)
+        a.saving=spawn("-n -sseof -120 -i $src -vf scale=-2:720 -c:v libx264 -preset veryfast -b:v ${kbps}k -maxrate ${kbps}k -bufsize 1500k -c:a aac -b:a 96k -movflags +faststart ${a.destination}")
     } else if kind==2 {
         a.destination="Clips\\Loop-$i-$tag.gif"
         a.saving=spawn("-n -sseof -5 -i $src -t 5 -vf fps=12,scale=480:-2 -loop 0 ${a.destination}")
@@ -122,18 +129,21 @@ fn poll(mut a:Studio,now:u64) needs { Win } {
                 a.selection=a.last
                 a.fav=0
                 put("clips",a.last)
+                put("duration-${a.last}",a.secondsSaved)
             }
             a.note="Saved ${a.destination}"
         } else { a.note="Export failed. Check available disk space." }
         if a.worker==0 { trim(mut a,a.current+1) }
     }
     if a.worker!=0 {
-        while has(part(a.session,a.current+1)) { a.current+=1 }
+        while has(part(a.session,a.current+1)) { cachePart(mut a,a.current)
+            a.current+=1 }
         if Win.pauseProc(a.worker,0)==0 {
             let _=Win.close(a.worker)
             a.worker=0
             a.start= -1
             a.measured=0
+            if a.saving==0 { trim(mut a,a.current+1) }
             a.note="Capture failed. Try CPU video and disable audio inputs."
             return
         }

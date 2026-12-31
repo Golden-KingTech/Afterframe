@@ -1,0 +1,47 @@
+namespace afterframe
+struct Chunk { id:i32, data:std.bytes.Bytes }
+fn pool() -> Vec<Chunk> {
+    let slots:Vec<Chunk> = []
+    for i in 0..1201 { slots.push(Chunk {id: -1,data:std.bytes.Bytes.new()}) }
+    slots
+}
+fn discard(mut a:Studio,id:i32) {
+    let k=(id%1201).to_u64()
+    if a.slots[k].id==id {
+        a.cached-=a.slots[k].data.len()
+        a.slots[k]=Chunk {id: -1,data:std.bytes.Bytes.new()}
+    }
+}
+fn cachePart(mut a:Studio,id:i32) needs { Win } {
+    if a.ram==0 || a.start>=0 || a.saving!=0 || id<0 { return }
+    let k=(id%1201).to_u64()
+    if a.slots[k].id>=0 { return }
+    let p=z(part(a.session,id))
+    let f=Win.getFile(p.view_of(),2147483648,1,0,3,128,0)
+    if f==18446744073709551615 { return }
+    let n=Win.fileSize(f,0)
+    if n==0 || n>33554432 || a.cached+n.to_u64()>268435456 {
+        let _=Win.close(f)
+        return
+    }
+    let b=std.bytes.Bytes.zeroed(n.to_u64())
+    let out:u32=0
+    let ok=Win.readFile(f,mut b.slice_mut(0,n.to_u64()),n,mut out,0)
+    let _=Win.close(f)
+    if ok!=0 && out==n && Win.remove(p.view_of())!=0 {
+        a.slots[k]=Chunk {id,data:b}
+        a.cached+=n.to_u64()
+    }
+}
+fn restore(a:Studio,id:i32) -> bool needs { Win } {
+    let k=(id%1201).to_u64()
+    if a.slots[k].id!=id { return has(part(a.session,id)) }
+    let p=z(part(a.session,id))
+    let f=Win.getFile(p.view_of(),1073741824,1,0,2,128,0)
+    if f==18446744073709551615 { return false }
+    let n=a.slots[k].data.len().to_u32()
+    let out:u32=0
+    let ok=Win.writeFile(f,a.slots[k].data.view_of(),n,mut out,0)
+    let _=Win.close(f)
+    ok!=0 && out==n
+}

@@ -91,7 +91,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     paint(v.dc,533,30,9,9,5,if a.start>=0 { 0x7770ff } else { v.hue })
     label(v.dc,552,25,status(a),v.normal,0xf8ede0)
     let sub=match a.page {
-        0=>"CAPTURE   /   click a value to cycle",1=>"LIBRARY   /   original files stay untouched",
+        0=>"CAPTURE   /   click a value to cycle",1=>"LIBRARY   /   share copies and favorites",
         2=>"INPUTS   /   changes apply to the next session",3=>"SHORTCUTS   /   click to rebind, Esc cancels",
         4=>"DISPLAY   /   click-through status",5=>"PREFERENCES   /   saved automatically",_=>"QUICK GUIDE"
     }
@@ -155,10 +155,10 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
         5=>{
             row(mut v,31,0,"Ten-second intro",option(a.intro))
             row(mut v,32,1,"Accent",match a.theme {0=>"Glacier",1=>"Lilac",_=>"Apricot"})
-            row(mut v,8,2,"Storage","Open Clips")
+            row(mut v,54,2,"Replay buffer",if a.ram==1 { "RAM cache + disk" } else { "Disk" })
             row(mut v,50,3,"Stretch to 16:9",option(a.stretch))
             row(mut v,53,4,"Auto replay in Roblox",option(a.autoGame))
-            info(v,405,"Local files only. Replay uses temporary video segments on disk.")
+            info(v,405,"RAM mode caches up to 256 MiB. New segments are written to disk.")
             info(v,434,"Use the minus button to keep capture running in the background.")
         },
         _=>{
