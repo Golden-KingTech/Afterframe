@@ -1,0 +1,155 @@
+namespace afterframe
+fn input(i:i32) -> str needs { Win } {
+    if i==0 { return "" }
+    let name=audioName(i)
+    if name.contains("\"") || name.contains("\\") { return "" }
+    " -thread_queue_size 1024 -f dshow -i audio=\"$name\""
+}
+fn command(a:Studio) -> str needs { Win } {
+    let rate=fps(a.rate)
+    let bit=bitrate(a.quality)
+    let enc=codec(a.encoder)
+    let s="-y -stats_period 1 -progress Replay/progress.txt -thread_queue_size 512 -f gdigrab -framerate $rate -draw_mouse ${a.pointer}"
+    if a.monitor==0 { s.push(" -offset_x 0 -offset_y 0 -video_size ${Win.size(0)}x${Win.size(1)}") }
+    s.push(" -i desktop")
+    let mic=input(a.mic)
+    let pc=if a.stereo!=a.mic { input(a.stereo) } else { "" }
+    s.push(mic)
+    s.push(pc)
+    let vol=a.volume*25
+    if !mic.is_empty() && !pc.is_empty() {
+        s.push(" -filter_complex \"[1:a]volume=$vol/100[v];[v][2:a]amix=inputs=2:normalize=0[a]\" -map 0:v -map \"[a]\"")
+    } else if !mic.is_empty() { s.push(" -af volume=$vol/100") }
+    s.push(" -c:a aac -b:a 160k -vf ")
+    s.push(match a.limit {0=>"scale=trunc(iw/2)*2:trunc(ih/2)*2",1=>"scale=-2:720",2=>"scale=-2:1080",_=>"scale=-2:1440"})
+    s.push(" -pix_fmt yuv420p -c:v $enc")
+    if a.encoder==0 || a.encoder==4 { s.push(" -preset ultrafast -tune zerolatency") }
+    s.push(" -b:v ${bit}M -g $rate -force_key_frames \"expr:gte(t,n_forced*1)\" -f segment -segment_time 1 -segment_format mpegts -reset_timestamps 1 Replay/${a.session}-%d.ts")
+    s
+}
+fn begin(mut a:Studio) needs { Win } {
+    if a.worker!=0 || a.saving!=0 { return }
+    if !has("ffmpeg.exe") { a.note="Run Get-FFmpeg.cmd in the app folder."
+        return }
+    a.session=get("session",0,99999999)+1
+    while has(part(a.session,0)) { a.session+=1 }
+    put("session",a.session)
+    a.oldest=0
+    a.current=0
+    a.start= -1
+    a.previous=0
+    a.measured=0
+    a.origin=Win.tick()
+    a.frameTick=a.origin
+    a.worker=spawn(command(a))
+    a.note=if a.worker==0 { "Could not start ffmpeg.exe" } else { "Replay on   /   Desktop capture is active" }
+}
+fn trim(mut a:Studio,stop:i32) needs { Win } {
+    while a.oldest<stop {
+        let p=part(a.session,a.oldest)
+        if has(p) && Win.remove(z(p).view_of())==0 { break }
+        a.oldest+=1
+    }
+}
+fn finish(mut a:Studio) needs { Win } {
+    if a.worker!=0 {
+        let _=Win.endProc(a.worker,0)
+        let _=Win.pauseProc(a.worker,1500)
+        let _=Win.close(a.worker)
+        a.worker=0
+    }
+    a.start= -1
+    a.measured=0
+    if a.saving==0 { trim(mut a,a.current+1) }
+    a.note="Capture stopped"
+}
+fn exportClip(mut a:Studio,first:i32) needs { Win } {
+    if a.saving!=0 { a.note="Wait for the current export"
+        return }
+    let start=max(a.oldest,first)
+    if start>=a.current { a.note="Waiting for the first full second"
+        return }
+    let list="ffconcat version 1.0\n"
+    for idx in start.to_u64()..a.current.to_u64() { list.push("file '${a.session}-$idx.ts'\n") }
+    if !saveText("Replay\\save.ffconcat",list) { a.note="Cannot write replay list"
+        return }
+    let i=a.last+1
+    while has(clip(i)) { i+=1 }
+    a.pending=i
+    a.destination=clip(i)
+    a.exportKind=0
+    a.saving=spawn("-n -f concat -safe 1 -i Replay/save.ffconcat -c copy -movflags +faststart ${a.destination}")
+    a.note=if a.saving==0 { "Could not launch export" } else { "Saving ${a.current-start} seconds..." }
+}
+fn convertClip(mut a:Studio,kind:i32) needs { Win } {
+    if a.saving!=0 { return }
+    let i=a.selection
+    if i==0 || !has(clip(i)) { a.note="Save a clip first"
+        return }
+    let tag=Win.tick()
+    let src=clip(i)
+    a.exportKind=kind
+    if kind==1 {
+        a.destination="Clips\\Share-$i-$tag.mp4"
+        a.saving=spawn("-n -i $src -vf scale=-2:720 -c:v libx264 -preset veryfast -crf 27 -c:a aac -b:a 96k -movflags +faststart ${a.destination}")
+    } else if kind==2 {
+        a.destination="Clips\\Loop-$i-$tag.gif"
+        a.saving=spawn("-n -sseof -5 -i $src -t 5 -vf fps=12,scale=480:-2 -loop 0 ${a.destination}")
+    } else {
+        a.destination="Clips\\Trim-$i-$tag.mp4"
+        a.saving=spawn("-n -sseof -15 -i $src -c copy -movflags +faststart ${a.destination}")
+    }
+    a.note="Making share copy..."
+}
+fn poll(mut a:Studio,now:u64) needs { Win } {
+    if a.saving!=0 && Win.pauseProc(a.saving,0)==0 {
+        let code:u32=1
+        let _=Win.exitCode(a.saving,mut code)
+        let _=Win.close(a.saving)
+        a.saving=0
+        if code==0 && has(a.destination) {
+            if a.exportKind==0 {
+                a.last=a.pending
+                a.selection=a.last
+                a.fav=0
+                put("clips",a.last)
+            }
+            a.note="Saved ${a.destination}"
+        } else { a.note="Export failed. Check available disk space." }
+        if a.worker==0 { trim(mut a,a.current+1) }
+    }
+    if a.worker!=0 {
+        while has(part(a.session,a.current+1)) { a.current+=1 }
+        if Win.pauseProc(a.worker,0)==0 {
+            let _=Win.close(a.worker)
+            a.worker=0
+            a.start= -1
+            a.measured=0
+            a.note="Capture failed. Try CPU video and disable audio inputs."
+            return
+        }
+        if a.saving==0 {
+            let cut=a.current-seconds(a.length)
+            if a.start>=0 { cut=min(cut,a.start) }
+            trim(mut a,cut)
+        }
+        if now>=a.frameTick+1000 {
+            let n=readFrames()
+            a.measured=max(0,n-a.previous)*1000/(now-a.frameTick).to_i32()
+            a.previous=n
+            a.frameTick=now
+        }
+    }
+    if a.latency==1 && now>=a.lastPing+5000 {
+        a.lastPing=now
+        let h=Win.pingOpen()
+        let buf=std.bytes.Bytes.zeroed(128)
+        let n=Win.ping(h,16843009,0,0,0,mut buf.slice_mut(0,128),128,90)
+        let _=Win.pingClose(h)
+        a.ping="N/A"
+        if n>0 && buf.view_of()[4]==0 && buf.view_of()[5]==0 {
+            let ms=buf.view_of()[8].to_i32()+256*buf.view_of()[9].to_i32()
+            a.ping="$ms ms"
+        }
+    }
+}

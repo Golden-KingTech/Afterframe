@@ -8,15 +8,15 @@ fn z(s:str) -> Vec<u8> {
 fn paint(dc:u64, x:i32, y:i32, w:i32, h:i32, radius:i32, color:u32) needs { Win } {
     let brush = Win.brush(color)
     let old = Win.pick(dc,brush)
-    Win.round(dc,x,y,x+w,y+h,radius*2,radius*2)
-    Win.pick(dc,old)
-    Win.dispose(brush)
+    let _=Win.round(dc,x,y,x+w,y+h,radius*2,radius*2)
+    let _=Win.pick(dc,old)
+    let _=Win.dispose(brush)
 }
 fn label(dc:u64,x:i32,y:i32,t:str,font:u64,color:u32) needs { Win } {
     let old = Win.pick(dc,font)
-    Win.ink(dc,color)
-    Win.text(dc,x,y,z(t).view_of(),t.len().to_i32())
-    Win.pick(dc,old)
+    let _=Win.ink(dc,color)
+    let _=Win.text(dc,x,y,z(t).view_of(),t.len().to_i32())
+    let _=Win.pick(dc,old)
 }
 fn create(h:i32, weight:u32) -> u64 needs { Win } {
     Win.font(0-h,0,0,0,weight,0,0,0,1,0,0,5,0,z("Segoe UI").view_of())
@@ -25,10 +25,10 @@ fn window(w:i32,h:i32,extra:u32) -> u64 needs { Win } {
     let hwnd = Win.app(extra,z("STATIC").view_of(),z("Afterframe").view_of(),2147483904,(Win.size(0)-w)/2,(Win.size(1)-h)/2,w,h,0,0,0,0)
     let dark:i32=1
     let corners:i32=2
-    Win.attr(hwnd,20,mut dark,4)
-    Win.attr(hwnd,33,mut corners,4)
-    Win.mask(hwnd,Win.rounded(0,0,w+1,h+1,38,38),1)
-    Win.alpha(hwnd,0,245,2)
+    let _=Win.attr(hwnd,20,mut dark,4)
+    let _=Win.attr(hwnd,33,mut corners,4)
+    let _=Win.mask(hwnd,Win.rounded(0,0,w+1,h+1,38,38),1)
+    let _=Win.alpha(hwnd,0,245,2)
     hwnd
 }
 fn spawn(cmd:str) -> u64 needs { Win } {
@@ -36,7 +36,7 @@ fn spawn(cmd:str) -> u64 needs { Win } {
     let si=Start {}
     let pi=Proc {}
     if Win.launch(z(".\\ffmpeg.exe").view_of(),mut line.view_of_mut(),0,0,0,134217728,0,0,mut si,mut pi) == 0 { return 0 }
-    Win.close(pi.thread)
+    let _=Win.close(pi.thread)
     pi.process
 }
 pub fn main() {
@@ -44,12 +44,7 @@ pub fn main() {
         root()
         let a=load()
         let w=window(840,640,524288)
-        let f=create(16,500)
-        let dc=Win.dc(w)
-        paint(dc,0,0,800,610,12,0x20110c)
-        label(dc,42,44,chord(a.keys[0]),f,0xffffff)
-        let n=readFrames()
-        let m=audioName(1)
-        let k=pressed()
+        let c=command(a)
+        poll(mut a,Win.tick())
     }
 }

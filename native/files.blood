@@ -1,14 +1,14 @@
 namespace afterframe
 fn has(p:str) -> bool needs { Win } { Win.exists(z(p).view_of())!=4294967295 }
 fn shell(p:str) needs { Win } {
-    Win.open(0,z("open").view_of(),z(p).view_of(),z("").view_of(),0,1)
+    let _=Win.open(0,z("open").view_of(),z(p).view_of(),z("").view_of(),0,1)
 }
 fn saveText(p:str,value:str) -> bool needs { Win } {
     let f=Win.getFile(z(p).view_of(),1073741824,1,0,2,128,0)
     if f==18446744073709551615 { return false }
     let n:u32=0
     let ok=Win.writeFile(f,z(value).view_of(),value.len().to_u32(),mut n,0)
-    Win.close(f)
+    let _=Win.close(f)
     ok!=0 && n==value.len().to_u32()
 }
 fn root() needs { Win } {
@@ -19,10 +19,10 @@ fn root() needs { Win } {
     if i>0 {
         buf.resize(i,0)
         buf.push_byte(0)
-        Win.cwd(buf.view_of())
+        let _=Win.cwd(buf.view_of())
     }
-    Win.folder(z("Clips").view_of(),0)
-    Win.folder(z("Replay").view_of(),0)
+    let _=Win.folder(z("Clips").view_of(),0)
+    let _=Win.folder(z("Replay").view_of(),0)
 }
 fn clip(i:i32) -> str { "Clips\\Afterframe-$i.mp4" }
 fn part(s:i32,i:i32) -> str { "Replay\\$s-$i.ts" }
@@ -41,7 +41,7 @@ fn readFrames() -> i32 needs { Win } {
     Win.seek(f,-8192,0,2)
     let n:u32=0
     Win.readFile(f,mut b.slice_mut(0,8192),8192,mut n,0)
-    Win.close(f)
+    let _=Win.close(f)
     let frames:i32=0
     let data=std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
     for line in data.lines() {

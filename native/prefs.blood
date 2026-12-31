@@ -4,7 +4,7 @@ fn get(k:str,d:i32,hi:i32) -> i32 needs { Win } {
     if n>hi.to_u32() { d } else { n.to_i32() }
 }
 fn put(k:str,n:i32) needs { Win } {
-    Win.write(z("Afterframe").view_of(),z(k).view_of(),z("$n").view_of(),z(".\\Afterframe.ini").view_of())
+    let _=Win.write(z("Afterframe").view_of(),z(k).view_of(),z("$n").view_of(),z(".\\Afterframe.ini").view_of())
 }
 fn option(n:i32) -> str { if n==0 { "Off" } else { "On" } }
 fn min(a:i32,b:i32) -> i32 { if a<b { a } else { b } }
