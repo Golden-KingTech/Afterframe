@@ -1,0 +1,124 @@
+namespace afterframe
+fn confirm(h:u64,text:str) -> bool needs { Win } {
+    Win.msg(h,z(text).view_of(),z("Afterframe").view_of(),292)==6
+}
+fn run() needs { Win } {
+    let _=Win.dpi()
+    let lock=Win.mutex(0,0,z("Local\\AfterframeBloodDesktop").view_of())
+    if lock!=0 && Win.error()==183 {
+        let _=Win.msg(0,z("Afterframe is already running.").view_of(),z("Afterframe").view_of(),64)
+        return
+    }
+    root()
+    let h=window(840,636,786432)
+    if h==0 { return }
+    let panel=window(316,474,134742184)
+    let _=Win.exclude(panel,17)
+    let _=Win.exclude(h,17)
+    let ico=Win.icon(0,z("Afterframe.ico").view_of(),1,128,128,16)
+    let _=Win.send(h,128,1,ico)
+    let view=View {dc:0,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
+    let a=load()
+    let start=Win.tick()
+    let _=Win.show(h,5)
+    let skip=a.intro==0
+    let dragging=false
+    let dx:i32=0
+    let dy:i32=0
+    let down=false
+    let msg=Msg {}
+    let layout:i32= -1
+    let lastHud:u64=0
+    let hit:i32= -1
+    let prev=Point {}
+    let repaint=true
+    let lastDraw:u64=0
+    while Win.valid(h)!=0 {
+        let t=Win.tick()
+        while Win.peek(mut msg,0,0,0,1)!=0 {
+            if msg.id==786 && msg.wp>=100 && msg.wp<114 {
+                action(mut a,msg.wp.to_i32()-100,h)
+                repaint=true
+            } else {
+                if msg.id==15 { repaint=true }
+                let _=Win.translate(mut msg)
+                let _=Win.dispatch(mut msg)
+            }
+        }
+        if Win.valid(h)==0 { break }
+        let active=Win.active()==h
+        if active && held(27) { skip=true }
+        let age=if skip { 12000 } else { t-start }
+        let pt=Point {}
+        let _=Win.cursor(mut pt)
+        let globalX=pt.x
+        let globalY=pt.y
+        let _=Win.client(h,mut pt)
+        if t>=a.lastCheck+200 {
+            a.lastCheck=t
+            poll(mut a,t)
+        }
+        let mouse=held(1)
+        if !mouse { dragging=false }
+        if dragging {
+            let _=Win.moveWin(h,globalX-dx,globalY-dy,840,636,1)
+        }
+        if a.waiting>=0 {
+            if !active || held(27) { bindKey(mut a,0)
+                repaint=true }
+            else {
+                let k=pressed()
+                if k!=0 { bindKey(mut a,k)
+                    repaint=true }
+            }
+        }
+        if Win.iconic(h)==0 && (repaint || age<11250 || t<a.motion+280 || t>=lastDraw+500 || pt.x!=prev.x || pt.y!=prev.y || mouse!=down) {
+            hit=display(h,view,840,636,a,pt,t,age,false)
+            prev=pt
+            lastDraw=t
+            repaint=false
+        }
+        if active && mouse && !down {
+            repaint=true
+            if age<11050 { skip=true }
+            else if hit==251 {
+                if a.saving!=0 { a.note="Please wait for the export to finish." }
+                else if a.start<0 || confirm(h,"Discard this unfinished recording and close?") { break }
+            } else if hit==250 { let _=Win.show(h,6) }
+            else if hit>=200 && hit<=206 {
+                if a.waiting>=0 { bindKey(mut a,0) }
+                a.from=a.page
+                a.page=hit-200
+                a.motion=t
+            } else if hit>=0 {
+                if a.waiting>=0 { bindKey(mut a,0) }
+                change(mut a,hit,h)
+            } else if pt.y<71 && pt.y>=0 && pt.x>=0 && pt.x<730 {
+                dragging=true
+                dx=pt.x
+                dy=pt.y
+            }
+        }
+        down=mouse
+        let state=a.hud*100+a.corner*10+a.full
+        if age>=11050 && state!=layout { place(panel,a)
+            layout=state
+            lastHud=0 }
+        if a.hud==1 && age>=11050 && t>=lastHud+400 {
+            let _=display(panel,view,316,if a.full==1 {474} else {74},a,pt,t,age,true)
+            lastHud=t
+        }
+        Win.sleep(if Win.iconic(h)!=0 { 60 } else { 16 })
+    }
+    if a.saving!=0 { let _=Win.pauseProc(a.saving,5000)
+        poll(mut a,Win.tick()) }
+    finish(mut a)
+    let _=Win.destroy(panel)
+    let _=Win.destroy(h)
+    let _=Win.dispose(view.normal)
+    let _=Win.dispose(view.small)
+    let _=Win.dispose(view.large)
+    let _=Win.dispose(view.bold)
+    let _=Win.close(lock)
+}
+pub fn main() { provide { Win } { run() } }

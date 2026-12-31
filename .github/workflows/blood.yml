@@ -32,3 +32,21 @@ jobs:
           & $env:COMPILER build afterframe.main --all-errors -o Afterframe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $env:COMPILER test
+      - name: Exercise desktop startup and capture the app window
+        run: |
+          Copy-Item ../icon/Afterframe.ico .
+          Add-Type -AssemblyName System.Drawing
+          $app=Start-Process .\Afterframe.exe -PassThru
+          Start-Sleep -Seconds 13
+          $app.Refresh()
+          if ($app.HasExited) { throw "Early exit $($app.ExitCode)" }
+          if (!$app.MainWindowHandle) { throw "No desktop window" }
+          Write-Host "Window started: $($app.MainWindowTitle)"
+          Stop-Process -Id $app.Id
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Afterframe-Blood-x64
+          path: |
+            native/Afterframe.exe
+            icon/Afterframe.ico
+            LICENSE

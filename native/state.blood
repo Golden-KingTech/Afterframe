@@ -22,7 +22,7 @@ fn load() -> Studio needs { Win } {
     let a=Studio {keys:keys,last:last,selection:last,rate:get("rate",0,3),quality:get("quality",1,5),
         length:get("length",2,5),limit:get("limit",1,3),encoder:get("encoder",0,6),pointer:get("pointer",1,1),
         mic:get("mic",0,64),stereo:get("stereo",0,64),volume:get("volume",4,8),latency:get("ping",0,1),
-        monitor:get("monitor",0,1),corner:get("corner",0,3),hud:get("hud",1,1),full:get("full",1,1),
+        monitor:get("monitor",0,1),corner:get("corner",0,3),hud:get("hud",0,1),full:get("full",1,1),
         intro:get("intro",1,1),theme:get("theme",0,2),fav:get("star$last",0,1)}
     if conflict!=0 { a.note="Shortcut in use: ${title(conflict-1)}" }
     a

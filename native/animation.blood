@@ -1,0 +1,68 @@
+namespace afterframe
+fn intro(v:View,t:u64) needs { Win } {
+    let moveBy=if t<10000 { 0 } else { ease(t-10000,1050) }
+    let breath=if t<10000 { ease(t%2000,1000)-ease((t+1000)%2000,1000) } else { 0 }
+    let pulse=if t<10000 { 1000-max(breath,0-breath) } else { 0 }
+    let n=112+8*pulse/1000-78*moveBy/1000
+    let x=420-384*moveBy/1000
+    let y=244-206*moveBy/1000
+    backdrop(v)
+    if moveBy<1000 {
+        let r=96-76*moveBy/1000+9*pulse/1000
+        for idx in 0..14 {
+            let i=idx.to_i32()
+            let pad=r*(44-i)/35
+            let rgb=0x291812+idx.to_u32()*0x030201
+            paint(v.dc,x-pad,y-pad,2*pad,2*pad,pad,rgb)
+        }
+        card(v,x-n/2-6,y-n/2-6,n+12,n+12,18,0x281714)
+    }
+    logo(v,x-n/2,y-n/2,n)
+    if moveBy<600 {
+        label(v.dc,350,390+moveBy/12,"Afterframe",v.large,0xffffff)
+        let width=if t>=10000 { 320 } else { t.to_i32()*320/10000 }
+        paint(v.dc,260,454,320,6,3,0x433023)
+        if width>1 { paint(v.dc,260,454,width,6,3,v.hue) }
+        if t<10000 { label(v.dc,317,482,"Starting in ${10-t/1000}s    /    Esc to skip",v.small,0xddcabb) }
+    }
+}
+fn overlay(v:View,a:Studio,t:u64) needs { Win } {
+    let h=if a.full==1 { 474 } else { 74 }
+    paint(v.dc,0,0,316,h,17,0x281910)
+    paint(v.dc,13,13,5,46,3,if a.start>=0 { 0x7678ff } else { v.hue })
+    let state=if a.saving!=0 { "EXPORTING" } else if a.mark>0 && t<a.mark+2000 { "HIGHLIGHT" } else { status(a) }
+    label(v.dc,29,12,state,v.normal,v.hue)
+    label(v.dc,196,12,if a.mic==0 { "Mic off" } else { "Mic enabled" },v.small,0xffede1)
+    label(v.dc,29,39,"${a.measured} capture fps     /     Ping  ${a.ping}",v.small,0xf1dfd2)
+    if a.full==1 {
+        for i in 0..14 {
+            let y=74+i.to_i32()*28
+            label(v.dc,23,y,title(i.to_i32()),v.small,0xffeee7)
+            label(v.dc,171,y,chord(a.keys[i]),v.small,v.hue)
+        }
+    }
+}
+fn display(h:u64,base:View,w:i32,height:i32,a:Studio,mouse:Point,t:u64,age:u64,small:bool) -> i32 needs { Win } {
+    let dc=Win.dc(h)
+    let mem=Win.mem(dc)
+    let b=Win.bitmap(dc,w,height)
+    let old=Win.pick(mem,b)
+    let _=Win.mode(mem,1)
+    let _=Win.pick(mem,Win.stock(8))
+    let v=View {dc:mem,x:mouse.x,y:mouse.y,hue:tone(a.theme),..base}
+    if small { overlay(v,a,t) } else if age<11050 { intro(v,age) } else { home(mut v,a,t) }
+    let _=Win.copy(dc,0,0,w,height,mem,0,0,13369376)
+    let _=Win.pick(mem,old)
+    let _=Win.dispose(b)
+    let _=Win.freeDC(mem)
+    let _=Win.release(h,dc)
+    v.hit
+}
+fn place(h:u64,a:Studio) needs { Win } {
+    let height=if a.full==1 { 474 } else { 74 }
+    let x=if a.corner<2 { Win.size(0)-336 } else { 20 }
+    let y=if a.corner==1 || a.corner==2 { Win.size(1)-height-20 } else { 20 }
+    let _=Win.moveWin(h,x,y,316,height,1)
+    let _=Win.mask(h,Win.rounded(0,0,317,height+1,32,32),1)
+    let _=Win.show(h,if a.hud==1 { 4 } else { 0 })
+}
