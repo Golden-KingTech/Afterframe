@@ -113,7 +113,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
         },
         1=>{
             label(v.dc,245,143,if a.selection==0 { "Your clips will appear here" } else { "Afterframe-${a.selection}.mp4" },v.bold,0xffffff)
-            info(v,181,"${a.last} saves   /   ${a.count} highlights this session")
+            info(v,181,"${a.last} lifetime saves   /   ${a.count} highlights this session")
             button(mut v,40,245,221,120,40,"Previous",false)
             button(mut v,41,372,221,120,40,"Next",false)
             button(mut v,47,499,221,120,40,"Latest",false)

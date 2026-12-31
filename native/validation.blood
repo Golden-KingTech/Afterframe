@@ -103,6 +103,13 @@ test "capture runner desktop into a disposable replay with live frame statistics
             assert full>0
             assert frames>0
             assert a.last>0
+            let verify=spawn("-xerror -i ${clip(a.last)} -f null -")
+            assert verify!=0
+            assert Win.pauseProc(verify,30000)==0
+            let code:u32=1
+            let _=Win.exitCode(verify,mut code)
+            let _=Win.close(verify)
+            assert code==0
         }
     }
 }

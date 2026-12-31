@@ -134,8 +134,10 @@ fn poll(mut a:Studio,now:u64) needs { Win } {
                 organize(a)
                 put("duration-${a.last}",a.secondsSaved)
             }
+            a.saved=now
             a.note="Saved ${a.destination}"
-        } else { a.note="Export failed. Check available disk space." }
+        } else { a.started=0
+            a.note="Export failed. Check available disk space." }
         if a.worker==0 { trim(mut a,a.current+1) }
     }
     if a.worker!=0 {

@@ -40,7 +40,7 @@ jobs:
           New-Item film.flag -ItemType File
           & $env:COMPILER test
       - name: Render off-screen UI checks
-        if: always()
+        if: success()
         run: |
           mkdir previews
           0..7 | ForEach-Object {
@@ -54,7 +54,7 @@ jobs:
             .\ffmpeg.exe -loglevel error -f rawvideo -pix_fmt bgra -s 840x636 -framerate 24 -i intro.raw -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart previews/Afterframe-Intro.mp4
           }
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: success()
         with:
           name: Interface
           path: native/previews/

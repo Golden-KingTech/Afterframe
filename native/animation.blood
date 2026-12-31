@@ -44,7 +44,7 @@ fn overlay(v:View,a:Studio,t:u64) needs { Win } {
     let h=if a.full==1 { 474 } else { 74 }
     paint(v.dc,0,0,316,h,17,0x281910)
     paint(v.dc,13,13,5,46,3,if a.start>=0 { 0x7678ff } else { v.hue })
-    let state=if a.saving!=0 { "EXPORTING" } else if a.mark>0 && t<a.mark+2000 { "HIGHLIGHT" } else { status(a) }
+    let state=if a.saving!=0 { "EXPORTING" } else if a.saved>0 && t<a.saved+2300 { "SAVED" } else if a.mark>0 && t<a.mark+2000 { "HIGHLIGHT" } else { status(a) }
     label(v.dc,29,12,state,v.normal,v.hue)
     label(v.dc,196,12,if a.mic==0 { "Mic off" } else { "Mic enabled" },v.small,0xffede1)
     label(v.dc,29,39,"${a.measured} capture fps     /     Ping  ${a.ping}",v.small,0xf1dfd2)

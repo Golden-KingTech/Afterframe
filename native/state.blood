@@ -1,6 +1,6 @@
 namespace afterframe
 struct Studio {
-    zoom:i32=0, width:i32=840, height:i32=636, beforeX:i32=0, beforeY:i32=0, boot:i32=0, hwnd:u64=0, stretch:i32=0, tracks:i32=0, mix:i32=4, group:i32=0, autoGame:i32=0, managed:i32=0,
+    saved:u64=0, zoom:i32=0, width:i32=840, height:i32=636, beforeX:i32=0, beforeY:i32=0, boot:i32=0, hwnd:u64=0, stretch:i32=0, tracks:i32=0, mix:i32=4, group:i32=0, autoGame:i32=0, managed:i32=0,
     checkGame:u64=0, source:i32=0, started:i32=0, tray:i32=0,
     ram:i32=0, cached:u64=0, slots:Vec<Chunk>, secondsSaved:i32=0, keys: Vec<i32>, page:i32=0, corner:i32=0, full:i32=1, hud:i32=1, waiting:i32= -1,
     selection:i32=0, last:i32=0, rate:i32=0, quality:i32=1, length:i32=2, limit:i32=1, encoder:i32=0,
@@ -21,7 +21,7 @@ fn load() -> Studio needs { Win } {
         if !register(i,key) { conflict=i+1 }
     }
     let last=get("clips",0,99999999)
-    let a=Studio {boot:get("boot",0,1),group:get("group",0,1),slots:pool(),ram:get("ram",0,1),stretch:get("stretch",0,1), tracks:get("tracks",0,1), mix:get("mix",4,8),
+    let a=Studio {boot:get("boot",0,1),slots:pool(),ram:get("ram",0,1),stretch:get("stretch",0,1), tracks:get("tracks",0,1), mix:get("mix",4,8),
         group:get("group",0,1),autoGame:get("auto",0,1),keys:keys,last:last,selection:last,rate:get("rate",0,4),quality:get("quality",1,8),
         length:get("length",2,9),limit:get("limit",1,4),encoder:get("encoder",0,6),pointer:get("pointer",1,1),
         mic:get("mic",0,64),stereo:get("stereo",0,64),volume:get("volume",4,8),latency:get("ping",0,1),
