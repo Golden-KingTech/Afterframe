@@ -38,7 +38,15 @@ fn render(mut a:Studio,i:i32) needs { Win } {
     let ico=Win.icon(0,z("Afterframe.ico").view_of(),1,128,128,16)
     let v=View {dc:mem,normal:create(17,500),small:create(14,500),bold:create(22,650),large:create(29,700),logo:ico}
     a.page=i
-    if i==7 { intro(v,6200) } else { home(mut v,a,1000) }
+    if i==7 { intro(v,6200) }
+    else if i>=100 {
+        let time=(i-100).to_u64()*1000/24
+        if time<11050 { intro(v,time) } else {
+            a.page=if time<12250 {0} else {3}
+            a.motion=if time<12250 {11050} else {12250}
+            home(mut v,a,time)
+        }
+    } else { home(mut v,a,1000) }
     let _=Win.pick(mem,old)
     let meta=std.bytes.Bytes.with_capacity(48)
     little(mut meta,40)
@@ -53,6 +61,10 @@ fn render(mut a:Studio,i:i32) needs { Win } {
     let _=Win.writeFile(f,data.view_of(),2136960,mut written,0)
     assert written==2136960
     let _=Win.close(f)
+    let _=Win.dispose(v.normal)
+    let _=Win.dispose(v.small)
+    let _=Win.dispose(v.bold)
+    let _=Win.dispose(v.large)
     let _=Win.dispose(bmp)
     let _=Win.freeDC(mem)
     let _=Win.release(0,screen)
@@ -63,5 +75,8 @@ test "render all settings pages and splash off screen" {
         for i in 0..14 { keys.push(initial(i.to_i32())) }
         let a=Studio {slots:pool(),keys}
         for i in 0..8 { render(mut a,i.to_i32()) }
+        if has("film.flag") {
+            for i in 100..424 { render(mut a,i.to_i32()) }
+        }
     }
 }

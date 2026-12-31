@@ -3,10 +3,24 @@ fn intro(v:View,t:u64) needs { Win } {
     let moveBy=if t<10000 { 0 } else { ease(t-10000,1050) }
     let breath=if t<10000 { ease(t%2000,1000)-ease((t+1000)%2000,1000) } else { 0 }
     let pulse=if t<10000 { 1000-max(breath,0-breath) } else { 0 }
-    let n=112+8*pulse/1000-78*moveBy/1000
+    let spring=if t>=10000 && t<10300 { ease(t-10000,300) } else if t>=10300 { 1000-ease(t-10300,300) } else { 0 }
+    let n=112+8*pulse/1000-78*moveBy/1000+24*spring/1000
     let x=420-384*moveBy/1000
-    let y=244-206*moveBy/1000
-    backdrop(v)
+    let y=244-206*moveBy/1000+moveBy*(1000-moveBy)/3800
+    paint(v.dc,0,0,840,636,18,0x20120f)
+    let pen=Win.pick(v.dc,Win.stock(18))
+    for idx in 0..125 {
+        let i=idx.to_i32()
+        let _=Win.brushColor(v.dc,0x20120f+idx.to_u32()/4*0x020100)
+        let _=Win.round(v.dc,-520+i*5,-520+i*5,756-i*5,756-i*5,1250,1250)
+        let _=Win.brushColor(v.dc,0x20120f+idx.to_u32()/5*0x010100)
+        let _=Win.round(v.dc,240+i*5,130+i*5,1490-i*5,1380-i*5,1250,1250)
+    }
+    let _=Win.pick(v.dc,pen)
+    if moveBy>0 {
+        let width=207*moveBy/1000
+        if width>=36 { card(v,0,0,width,636,18,0x190d09) }
+    }
     if moveBy<1000 {
         let r=96-76*moveBy/1000+9*pulse/1000
         for idx in 0..14 {

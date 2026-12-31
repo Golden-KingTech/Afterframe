@@ -18,7 +18,7 @@ fn card(v:View,x:i32,y:i32,w:i32,h:i32,r:i32,fill:u32) needs { Win } {
     for j in 0..20 {
         let i=j.to_i32()
         let light=(19-j.to_u32())
-        let tint=fill+light*0x010101
+        let tint=fill+light*0x010101+if j<2 { (2-j.to_u32())*0x040403 } else { 0 }
         let _=Win.brushColor(v.dc,tint)
         let _=Win.round(v.dc,x,y+i*h/20,x+w,y+(i+1)*h/20+1,0,0)
     }
@@ -61,7 +61,10 @@ fn backdrop(v:View) needs { Win } {
         paint(v.dc,210,2+9*n,624,10,0,0x34201a-i.to_u32()/4*0x010101)
     }
     card(v,0,0,207,636,18,0x190d09)
-    paint(v.dc,225,66,583,1,0,0x604737)
+    for i in 0..97 {
+        let j=i.to_i32()
+        paint(v.dc,225+6*j,65,7,2,0,0xd5db54-i.to_u32()*0x000101)
+    }
 }
 fn home(mut v:View,a:Studio,t:u64) needs { Win } {
     backdrop(v)
@@ -80,7 +83,7 @@ fn home(mut v:View,a:Studio,t:u64) needs { Win } {
         label(v.dc,31,top+13,"0${i+1}",v.small,if i==a.page { v.hue } else { 0x97816e })
         label(v.dc,65,top+11,name(i),v.normal,if i==a.page || over { 0xffffff } else { 0xd6c3b2 })
     }
-    label(v.dc,24,463,"CAPTURE FPS",v.small,0xc6ad99)
+    label(v.dc,24,463,"ENCODE FPS",v.small,0xc6ad99)
     label(v.dc,24,482,"${a.measured}",v.large,v.hue)
     label(v.dc,122,463,"PING",v.small,0xc6ad99)
     label(v.dc,122,489,a.ping,v.normal,0xffffff)

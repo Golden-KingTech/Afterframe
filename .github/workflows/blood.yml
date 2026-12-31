@@ -37,6 +37,7 @@ jobs:
           & $env:COMPILER build afterframe.main --all-errors -o Afterframe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item ../icon/Afterframe.ico .
+          New-Item film.flag -ItemType File
           & $env:COMPILER test
       - name: Render off-screen UI checks
         if: always()
@@ -44,6 +45,13 @@ jobs:
           mkdir previews
           0..7 | ForEach-Object {
             .\ffmpeg.exe -loglevel error -f rawvideo -pix_fmt bgra -s 840x636 -i "preview-$_.bgra" -vf format=rgb24 -frames:v 1 "previews/Afterframe-$_.png"
+          }
+          if (Test-Path preview-423.bgra) {
+            $file=[System.IO.File]::Create("$pwd/intro.raw")
+            try {
+              100..423 | ForEach-Object { $data=[IO.File]::ReadAllBytes("$pwd/preview-$_.bgra"); $file.Write($data,0,$data.Length) }
+            } finally { $file.Close() }
+            .\ffmpeg.exe -loglevel error -f rawvideo -pix_fmt bgra -s 840x636 -framerate 24 -i intro.raw -c:v libx264 -crf 16 -pix_fmt yuv420p -movflags +faststart previews/Afterframe-Intro.mp4
           }
       - uses: actions/upload-artifact@v4
         if: always()
