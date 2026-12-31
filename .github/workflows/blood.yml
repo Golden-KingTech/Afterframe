@@ -28,6 +28,7 @@ jobs:
           "COMPILER=$compiler" >> $env:GITHUB_ENV
       - name: Build
         run: |
+          & $env:COMPILER check --all-errors
           & $env:COMPILER build afterframe.main --all-errors -o Afterframe.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           & $env:COMPILER test

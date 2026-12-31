@@ -1,0 +1,29 @@
+namespace afterframe
+struct Studio {
+    keys: Vec<i32>, page:i32=0, corner:i32=0, full:i32=1, hud:i32=1, waiting:i32= -1,
+    selection:i32=0, last:i32=0, rate:i32=0, quality:i32=1, length:i32=2, limit:i32=1, encoder:i32=0,
+    pointer:i32=1, mic:i32=0, stereo:i32=0, volume:i32=4, latency:i32=0, monitor:i32=0,
+    session:i32=0, oldest:i32=0, current:i32=0, start:i32= -1, count:i32=0,
+    worker:u64=0, saving:u64=0, origin:u64=0, mark:u64=0, lastCheck:u64=0, lastPing:u64=0,
+    pending:i32=0, exportKind:i32=0, destination:str="", note:str="Ready", ping:str="Off",
+    measured:i32=0, previous:i32=0, frameTick:u64=0, previousMic:i32=1, fav:i32=0,
+    motion:u64=0, from:i32=0, intro:i32=1, theme:i32=0, compact:i32=0
+}
+fn load() -> Studio needs { Win } {
+    let keys:Vec<i32> = []
+    let conflict:i32=0
+    for idx in 0..14 {
+        let i=idx.to_i32()
+        let key=get("key$i",initial(i),2047)
+        keys.push(key)
+        if !register(i,key) { conflict=i+1 }
+    }
+    let last=get("clips",0,99999999)
+    let a=Studio {keys:keys,last:last,selection:last,rate:get("rate",0,3),quality:get("quality",1,5),
+        length:get("length",2,5),limit:get("limit",1,3),encoder:get("encoder",0,6),pointer:get("pointer",1,1),
+        mic:get("mic",0,64),stereo:get("stereo",0,64),volume:get("volume",4,8),latency:get("ping",0,1),
+        monitor:get("monitor",0,1),corner:get("corner",0,3),hud:get("hud",1,1),full:get("full",1,1),
+        intro:get("intro",1,1),theme:get("theme",0,2),fav:get("star$last",0,1)}
+    if conflict!=0 { a.note="Shortcut in use: ${title(conflict-1)}" }
+    a
+}

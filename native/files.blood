@@ -1,0 +1,57 @@
+namespace afterframe
+fn has(p:str) -> bool needs { Win } { Win.exists(z(p).view_of())!=4294967295 }
+fn shell(p:str) needs { Win } {
+    Win.open(0,z("open").view_of(),z(p).view_of(),z("").view_of(),0,1)
+}
+fn saveText(p:str,value:str) -> bool needs { Win } {
+    let f=Win.getFile(z(p).view_of(),1073741824,1,0,2,128,0)
+    if f==18446744073709551615 { return false }
+    let n:u32=0
+    let ok=Win.writeFile(f,z(value).view_of(),value.len().to_u32(),mut n,0)
+    Win.close(f)
+    ok!=0 && n==value.len().to_u32()
+}
+fn root() needs { Win } {
+    let buf=std.bytes.Bytes.zeroed(32768)
+    let n=Win.path(0,mut buf.slice_mut(0,32768),32768).to_u64()
+    let i=n
+    while i>0 && buf.view_of()[i-1]!=92 { i-=1 }
+    if i>0 {
+        buf.resize(i,0)
+        buf.push_byte(0)
+        Win.cwd(buf.view_of())
+    }
+    Win.folder(z("Clips").view_of(),0)
+    Win.folder(z("Replay").view_of(),0)
+}
+fn clip(i:i32) -> str { "Clips\\Afterframe-$i.mp4" }
+fn part(s:i32,i:i32) -> str { "Replay\\$s-$i.ts" }
+fn audioName(i:i32) -> str needs { Win } {
+    if i<=0 { return "Off" }
+    let b=std.bytes.Bytes.zeroed(64)
+    if Win.audioName((i-1).to_u64(),mut b.slice_mut(0,64),48)!=0 { return "Unavailable" }
+    let end:u64=8
+    while end<40 && b.view_of()[end]!=0 { end+=1 }
+    std.text.from_utf8_lossy(b.view_of()[8..end])
+}
+fn readFrames() -> i32 needs { Win } {
+    let f=Win.getFile(z("Replay\\progress.txt").view_of(),2147483648,7,0,3,128,0)
+    if f==18446744073709551615 { return 0 }
+    let b=std.bytes.Bytes.zeroed(8192)
+    Win.seek(f,-8192,0,2)
+    let n:u32=0
+    Win.readFile(f,mut b.slice_mut(0,8192),8192,mut n,0)
+    Win.close(f)
+    let frames:i32=0
+    let data=std.text.from_utf8_lossy(b.view_of()[0..n.to_u64()])
+    for line in data.lines() {
+        if line.starts_with("frame=") {
+            let num:i32=0
+            for c in std.bytes.of_str(line) {
+                if c>=48 && c<=57 && num<100000000 { num=num*10+c.to_i32()-48 }
+            }
+            frames=num
+        }
+    }
+    frames
+}

@@ -39,4 +39,17 @@ fn spawn(cmd:str) -> u64 needs { Win } {
     Win.close(pi.thread)
     pi.process
 }
-pub fn main() { provide { Win } { let w=window(840,640,524288) } }
+pub fn main() {
+    provide { Win } {
+        root()
+        let a=load()
+        let w=window(840,640,524288)
+        let f=create(16,500)
+        let dc=Win.dc(w)
+        paint(dc,0,0,800,610,12,0x20110c)
+        label(dc,42,44,chord(a.keys[0]),f,0xffffff)
+        let n=readFrames()
+        let m=audioName(1)
+        let k=pressed()
+    }
+}

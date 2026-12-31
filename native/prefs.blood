@@ -51,7 +51,8 @@ fn pressed() -> i32 needs { Win } {
     if held(17) { mods+=2 }
     if held(16) { mods+=4 }
     if held(18) { mods+=1 }
-    for i in 32..136 {
+    for idx in 32..136 {
+        let i=idx.to_i32()
         if ((i>=48 && i<=57) || (i>=65 && i<=90) || i>=112 || i==32 || i==35 || i==36 || i==45 || i==46 || i==33 || i==34) && held(i) { return mods*256+i }
     }
     0
@@ -63,7 +64,7 @@ fn bitrate(i:i32) -> i32 { match i { 0=>4,1=>8,2=>12,3=>18,4=>26,_=>40 } }
 fn codec(i:i32) -> str { match i { 0=>"libx264",1=>"h264_nvenc",2=>"h264_qsv",3=>"h264_amf",4=>"libx265",5=>"hevc_nvenc",_=>"hevc_qsv" } }
 test "unique shortcuts" {
     for i in 0..14 {
-        for j in 0..i { assert initial(i)!=initial(j) }
+        for j in 0..i { assert initial(i.to_i32())!=initial(j.to_i32()) }
     }
     assert chord(initial(0))=="Ctrl+F10"
     assert chord(initial(5))=="Ctrl+Shift+F5"
