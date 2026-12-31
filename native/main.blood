@@ -1,19 +1,62 @@
 namespace afterframe
-extern service Win {
-    fn tick() -> u64 = "GetTickCount64"
-    fn msg(h:u64, @ptr text:[u8], @ptr title:[u8], style:u32) -> i32 = "MessageBoxA"
-}
 fn z(s:str) -> Vec<u8> {
     let b = std.bytes.Bytes.with_capacity(64)
     b.push_str(s)
     b.push_byte(0)
     b.into_vec()
 }
-pub fn main() {
-    provide { Win } {
-        let n = Win.tick()
-        let v = z("Afterframe $n")
-        let result = Win.msg(0,v.view_of(),v.view_of(),0)
-    }
+fn paint(dc:u64, x:i32, y:i32, w:i32, h:i32, radius:i32, color:u32) needs { Win } {
+    let brush = Win.brush(color)
+    let old = Win.pick(dc,brush)
+    Win.round(dc,x,y,x+w,y+h,radius*2,radius*2)
+    Win.pick(dc,old)
+    Win.dispose(brush)
 }
+fn label(dc:u64,x:i32,y:i32,t:str,font:u64,color:u32) needs { Win } {
+    let old = Win.pick(dc,font)
+    Win.ink(dc,color)
+    Win.text(dc,x,y,z(t).view_of(),t.len().to_i32())
+    Win.pick(dc,old)
+}
+fn create(h:i32, weight:u32) -> u64 needs { Win } {
+    Win.font(0-h,0,0,0,weight,0,0,0,1,0,0,5,0,z("Segoe UI").view_of())
+}
+fn window(w:i32,h:i32,extra:u32) -> u64 needs { Win } {
+    let hwnd = Win.app(extra,z("STATIC").view_of(),z("Afterframe").view_of(),2147483904,(Win.size(0)-w)/2,(Win.size(1)-h)/2,w,h,0,0,0,0)
+    let dark:i32=1
+    let corners:i32=2
+    Win.attr(hwnd,20,mut dark,4)
+    Win.attr(hwnd,33,mut corners,4)
+    Win.mask(hwnd,Win.region(0,0,w+1,h+1,38,38),1)
+    Win.alpha(hwnd,0,245,2)
+    hwnd
+}
+fn spawn(cmd:str) -> u64 needs { Win } {
+    let line = z("ffmpeg.exe -nostdin -hide_banner -loglevel error $cmd")
+    let si=Start {}
+    let pi=Proc {}
+    if Win.launch(z(".\\ffmpeg.exe").view_of(),mut line.view_of_mut(),0,0,0,134217728,0,0,mut si,mut pi) == 0 { return 0 }
+    Win.close(pi.thread)
+    pi.process
+}
+fn run() needs { Win } {
+    let hwnd=window(820,620,524288)
+    Win.show(hwnd,5)
+    let m=Msg {}
+    let f=create(20,600)
+    while Win.valid(hwnd) != 0 {
+        while Win.peek(mut m,0,0,0,1) != 0 {
+            Win.translate(mut m)
+            Win.dispatch(mut m)
+        }
+        let dc=Win.dc(hwnd)
+        paint(dc,0,0,820,620,18,0x20110c)
+        label(dc,20,20,"Afterframe",f,0xffffff)
+        Win.release(hwnd,dc)
+        if Win.key(27)<0 { break }
+        Win.sleep(30)
+    }
+    Win.dispose(f)
+}
+pub fn main() { provide { Win } { run() } }
 test "bytes" { assert z("ABC").len() == 4 }
