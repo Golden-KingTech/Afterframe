@@ -50,7 +50,7 @@ impl<'a> Writer<'a> {
         // Windows deletes these files when the app ends or crashes, but not when the power goes out.
         for entry in std::fs::read_dir(folder)?.flatten() {
             let name = entry.file_name();
-            if name.to_string_lossy().starts_with(PREFIX) {
+            if name.to_string_lossy().starts_with(PREFIX) && name.to_string_lossy().ends_with(".tmp") {
                 let _ = std::fs::remove_file(entry.path());
             }
         }
@@ -103,22 +103,28 @@ impl<'a> Writer<'a> {
 }
 
 /// Moves new frames to the drive twice a second. After an error the replay goes on in memory.
-pub fn run(shared: &Shared, folder: &Path, stop: &AtomicBool, report: impl Fn(&str)) {
+pub fn run(shared: &Shared, folder: &Path, stop: &AtomicBool, force: bool, report: impl Fn(&str)) {
     let work = || -> Result<()> {
-        let mut writer = Writer::new(folder)?;
+        let mut writer = None;
+        shared.lock().unwrap().disk_failed = false;
         for n in 1u64.. {
             std::thread::sleep(Duration::from_millis(100));
             if stop.load(Ordering::Relaxed) {
                 break;
             }
             if n % 5 == 0 {
-                writer.pass(shared)?;
+                if writer.is_none() {
+                    if !force && shared.lock().unwrap().resident < 32 * 1024 * 1024 { continue; }
+                    writer = Some(Writer::new(folder)?);
+                }
+                writer.as_mut().unwrap().pass(shared)?;
             }
         }
         Ok(())
     };
     if let Err(e) = work() {
-        report(&format!("Keeping it in RAM instead. {e}"));
+        shared.lock().unwrap().disk_failed = true;
+        report(&format!("Replay history may be shorter to limit RAM. {e}"));
     }
 }
 
@@ -129,7 +135,40 @@ mod tests {
     use std::sync::Mutex;
 
     #[test]
-    fn replay_reads_back_the_same_and_files_go_away() {
+    fn liquid_automatic_disk_buffer() {
+        let folder = std::env::temp_dir().join(format!("af-auto-{}", std::process::id()));
+        let shared = Arc::new(Mutex::new(Buffer::new(900, false)));
+        let stop = AtomicBool::new(false);
+        {
+            let mut b = shared.lock().unwrap();
+            b.set_format(VideoFormat { width: 2, height: 2, fps: 1, bitrate: 1, hevc: false, header: vec![] });
+            for i in 0..33 {
+                b.push_video(Packet { pts: i * SECOND, key: true, data: vec![i as u8; 1024 * 1024].into() });
+            }
+            assert_eq!(b.resident, 33 * 1024 * 1024);
+        }
+        std::thread::scope(|scope| {
+            scope.spawn(|| run(&shared, &folder, &stop, false, |e| panic!("{e}")));
+            for _ in 0..100 {
+                std::thread::sleep(Duration::from_millis(100));
+                if shared.lock().unwrap().resident == 0 { break; }
+            }
+            stop.store(true, Ordering::Relaxed);
+        });
+        let b = shared.lock().unwrap();
+        assert_eq!(b.resident, 0);
+        assert_eq!(b.available(), 33 * SECOND);
+        for (i, frame) in b.snapshot().unwrap().video.iter().enumerate() {
+            assert_eq!(frame.load().unwrap().data.as_ref(), vec![i as u8; 1024 * 1024].as_slice());
+        }
+        drop(b);
+        drop(shared);
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 0);
+        std::fs::remove_dir(folder).unwrap();
+    }
+
+    #[test]
+    fn liquid_replay_reads_back_the_same_and_files_go_away() {
         let folder = std::env::temp_dir().join(format!("afterframe-test-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{PREFIX}old.tmp")), "left by a power cut").unwrap();
@@ -162,6 +201,7 @@ mod tests {
         same(&early.take().unwrap());
         writer.pass(&shared).unwrap();
         assert!(files() <= 4, "{} files for 20 seconds", files());
+        assert_eq!(shared.lock().unwrap().resident, 0);
         let last = shared.lock().unwrap().snapshot().unwrap();
         assert!(last.video.len() >= 200);
         same(&last);

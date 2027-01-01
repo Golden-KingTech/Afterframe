@@ -23,6 +23,7 @@ jobs:
           key: windows-rust-v1-${{ github.sha }}
           restore-keys: windows-rust-v1-
       - run: cargo check --locked
+      - run: cargo test --locked pack::tests
       - run: cargo test --locked liquid_
       - name: Verify local thumbnails, playback, seeking and restore
         shell: pwsh
@@ -32,6 +33,11 @@ jobs:
           $ffmpeg = node -p "require('@ffmpeg-installer/ffmpeg').path"
           New-Item -Force -ItemType Directory smoke/Recordings
           & $ffmpeg -loglevel error -f lavfi -i testsrc2=size=960x540:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 10 -c:a aac -ac 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p smoke/Recordings/Fixture.mp4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $ffmpeg -loglevel error -f lavfi -i color=black:size=160x96:rate=10 -frames:v 1 -c:v libx264 -pix_fmt yuv420p -f h264 smoke/Frame.h264
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:AF_FRAME = (Resolve-Path smoke/Frame.h264).Path
+          cargo test --locked liquid_mux_minutes -- --nocapture
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node ui/test-player.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }

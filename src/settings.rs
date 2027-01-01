@@ -261,7 +261,7 @@ fn about(item: Item) -> Option<&'static str> {
         OverlayKey => "Show or hide the click-through recording display.",
         OnOffKey => "Turns Afterframe itself on or off. It only keeps a replay while it is on.",
         Browse => "The folder for your clips. Click it to pick another one.",
-        Storage => "RAM is best for most PCs. Drive needs less RAM, but writes to your drive all the time.",
+        Storage => "Auto moves video to disk at 32 MiB. Drive starts writing immediately.",
         Startup => "Opens Afterframe with Windows. Turned on keeps a replay right away. Turned off waits until you or a game turns it on.",
         Report => "Shows the local diagnostics log.",
         Log => "What Afterframe did and what went wrong, with the time. Good to add when you report a bug.",
@@ -479,7 +479,7 @@ impl Draft {
             }
             Rate => format!("{} FPS", c.fps),
             PcSound => ["Everything", "Game only", "Off"][pc_sound(c)].into(),
-            Storage => if c.drive { "Drive" } else { "RAM" }.into(),
+            Storage => if c.drive { "Drive" } else { "Auto" }.into(),
             Resolution => size_name(c.video_size),
             SaveKey => c.save_key.text.clone(),
             RecordKey => c.record_key.text.clone(),
@@ -1285,8 +1285,8 @@ impl Painter<'_> {
         let ram = if draft.config.hevc { ram * 2 / 3 } else { ram };
         let (note, rgb) = if draft.config.drive {
             (" on the drive", DIM)
-        } else if ram > crate::total_memory() / 8 {
-            (", a lot for this PC. Lower the length or bit rate.", ERROR)
+        } else if ram >= 32 {
+            (" (automatic disk buffer)", DIM)
         } else {
             (" of RAM", DIM)
         };

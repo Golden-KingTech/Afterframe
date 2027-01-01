@@ -65,3 +65,13 @@ Select the pencil on any active clip, choose Edit clip in the player, or choose 
 - Audio controls the embedded mix. The volume slider goes from mute to 200%. Preview gain stops at 100%. Fades are measured in seconds. External microphone and game tracks remain untouched.
 - Size sets the short side, frame rate, bitrate ceiling and maximum decimal MB. Zero MB disables the cap. The estimate includes an audio allowance. A capped export retries at a lower bitrate if needed and reports failure if it cannot meet the limit. Lowering the frame rate reduces motion detail. A higher frame rate cannot create missing source frames.
 - Export uses Windows Media Foundation and saves a separate H.264 MP4 beside the original. Supported audio is mono or stereo AAC output. Close other intensive applications when exporting long recordings. Review the copy before confirming a public upload.
+
+## Replay duration in 1.4.1
+
+Choose 1, 3, 5 or 15 minutes in Studio. This takes effect immediately and persists. Decreasing the length discards older buffered frames. Increasing it keeps available frames while the remaining time fills. Changes to other capture options may restart capture. A short restart with the same encoder format and a continuous clock now retains the buffer.
+
+- Save last and Ctrl+F10 save available history, including a partial replay during warm-up. The timer shows what is actually available. Files may include part of an extra keyframe interval.
+- Record next starts a new recording and stops after the chosen duration from the first encoded keyframe. Stay in capture mode and keep Afterframe running until the recording finishes. Record toggles normal manual recording and also lets you stop early.
+- The editor has Keep last presets for clips with enough source material. Existing short recordings cannot recover footage that was never captured.
+- At 20 Mbps, a 15-minute replay can use roughly 2.25 GB for video alone. Afterframe switches video to temporary files in your output folder once encoded frames reach 32 MiB. Choose Advanced → Always buffer on disk to start writing immediately. Leave enough free disk space. If disk writes fail, the recorder shortens history at keyframes to limit RAM.
+- Lossless replay audio packing comes from [Crust 1.0.8](https://github.com/kleo6647/Crust/commit/728781596a96bf124e8fcd7dac77b444a126b176). Audio, decoder and encoder resources, application UI and temporary queues still use memory. Close Studio to release its WebView while capture runs in the tray. Open players, edits and active transfers keep Studio alive.

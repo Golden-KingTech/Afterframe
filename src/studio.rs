@@ -35,6 +35,12 @@ fn state(full:bool){
  let Some(mut data)=APP.with_borrow(|a|{
  let a=a.as_ref()?;let c=&a.config;
  let mut data=json!({"on":a.on,"recording":a.recording,"muted":c.mic_muted,"kills":events::COUNT.get(),"fps":events::FPS.get(),"latency":events::latency(),"game":events::GAME.with_borrow(Clone::clone),"connection":events::status(),"busy":BUSY.load(Ordering::Relaxed)});
+ {
+  let b=a.shared.lock().unwrap();
+  data["buffered"]=json!(b.available()/buffer::SECOND);
+  data["remaining"]=json!(b.remaining().map(|n|(n+buffer::SECOND-1)/buffer::SECOND));
+  data["target"]=json!(c.replay_seconds);
+ }
  if full{data["config"]=json!({"keys":keys(c).map(|k|k.text.clone()),"seconds":c.replay_seconds,"rate":c.fps,"mbps":c.bitrate_mbps,"mic":c.mic,"pc":c.pc_sound,"auto":c.auto_on_off,"gsi":c.gsi,"ping":c.ping,"clip":c.auto_clip,"size":c.video_size.map_or(0,|x|x.1),"cursor":c.mouse,"codec":c.hevc,"gameAudio":c.game_only,"startup":c.autostart,
  "monitor":c.monitor,"device":c.mic_device,"volume":c.mic_volume,"sound":c.pc_volume,"alerts":c.own_volume,
  "split":c.mic_file,"drive":c.drive,"desktop":c.desktop_folder,"stretch":c.stretch,"power":c.autostart_on,
@@ -60,6 +66,21 @@ fn upload(p:PathBuf)->Outcome<String>{
  let link=String::from_utf8_lossy(&out.stdout).trim().to_string();
  if out.status.success()&&link.strip_prefix("https://litter.catbox.moe/").is_some_and(|s|s.ends_with(".mp4")&&s.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'.')){Ok(link)}else{Err("Upload failed. Check your connection or try a smaller clip.".into())}
 }
+fn resize(seconds:u32)->Outcome<()>{
+ if !config::SECONDS.contains(&seconds){return Err("Choose 5 seconds through 20 minutes".into())}
+ APP.with_borrow_mut(|a|->Outcome<()>{
+  let app=a.as_mut().ok_or("Recorder unavailable")?;
+  let mut next=app.config.clone();
+  next.replay_seconds=seconds;
+  config::save(&config::file(&app_folder()),&next)?;
+  app.shared.lock().unwrap().resize(seconds);
+  app.config=next;
+  Ok(())
+ })?;
+ send(json!({"lengthSaved":seconds,"notice":"Replay length saved. Existing footage kept up to the new limit."}));
+ state(false);
+ Ok(())
+}
 fn save(v:&Value)->Outcome<()>{
  let mut c=APP.with_borrow(|a|a.as_ref().unwrap().config.clone());
  let mut updated=vec![];
@@ -80,6 +101,11 @@ fn save(v:&Value)->Outcome<()>{
  if let Some(folder)=PICK.with_borrow(Clone::clone){c.output=folder}
  let height=v["size"].as_u64().ok_or("Missing resolution")? as u32;
  if c.video_size.map_or(0,|x|x.1)!=height{c.video_size=match height{0=>None,720=>Some((1280,720)),1080=>Some((1920,1080)),1440=>Some((2560,1440)),_=>return Err("Invalid size".into())};}
+ if APP.with_borrow(|a|{
+  let mut current=a.as_ref().unwrap().config.clone();
+  current.replay_seconds=c.replay_seconds;
+  current==c
+ }) {return resize(c.replay_seconds)}
  if APP.with_borrow(|a|a.as_ref().unwrap().recording){return Err("Stop recording before applying changes".into())}
  config::save(&config::file(&app_folder()),&c)?;
  unsafe{let _=PostMessageW(Some(WINDOW.get()),WM_SETTINGS_DONE,WPARAM(1),LPARAM(0));}
@@ -94,6 +120,13 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
+ "duration"=>resize(u32::try_from(id).map_err(|_|"Invalid duration")?)?,
+ "timed"=>APP.with_borrow_mut(|a|->Outcome<()>{
+    let app=a.as_mut().ok_or("Recorder unavailable")?;
+    if !app.on||app.recording{return Err("Enable capture and stop any active recording first".into())}
+    app.record_for(Some(app.config.replay_seconds));
+    Ok(())
+ })?,
  "export"=>crate::edit::start(v["id"].as_str().unwrap_or_default(),&v["data"])?,
  "cancelExport"=>crate::edit::cancel(),
  "prefs"=>{
@@ -129,6 +162,12 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
     BUSY.store(true,Ordering::Relaxed);
     std::thread::spawn(move||{*LINK.lock().unwrap()=Some(upload(p).unwrap_or_else(|e|e));BUSY.store(false,Ordering::Relaxed);});
   }
+ }
+ "releaseUI" if !IsWindowVisible(h).as_bool() && !crate::edit::active() && !BUSY.load(Ordering::Relaxed)=>{
+    HOST.set(None);
+    let _=KillTimer(Some(h),79);
+    drop(VIEW.take());
+    let _=DestroyWindow(h);
  }
  "hide"=>{send(json!({"pause":true}));listening(false);let _=ShowWindow(h,SW_HIDE);}
  "min"=>{listening(false);let _=ShowWindow(h,SW_MINIMIZE);}

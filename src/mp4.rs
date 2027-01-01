@@ -194,7 +194,7 @@ pub fn save_replay(folder: &Path, kind: &str, s: Snapshot) -> std::result::Resul
         for v in &s.video {
             w.write_video(&v.load()?)?;
             while let Some(a) = audio.next_if(|a| a.0.pts <= v.pts) {
-                w.write_audio(a)?;
+                w.write_audio(&(a.0.open(), a.1.as_ref().map(crate::pack::Packed::open)))?;
             }
         }
         w.finish()

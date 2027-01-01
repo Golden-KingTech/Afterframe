@@ -8,6 +8,10 @@ const {chromium}=require('playwright-core'),fs=require('fs')
  fs.mkdirSync('preview',{recursive:true})
  const shot=async name=>{await p.waitForTimeout(650);await p.screenshot({path:'preview/'+name+'.png'})}
  await shot('Studio')
+ for(const n of [180,300,900,60]){
+   await p.click('[data-duration="'+n+'"]')
+   if(!await p.evaluate(x=>s.target===x&&$('timed').textContent.includes(lengthName(x)),n))throw Error('Length preset')
+ }
  await p.keyboard.press('Control+k')
  await p.waitForSelector('#guide[open]',{timeout:3000})
  await p.fill('#findHelp','size')

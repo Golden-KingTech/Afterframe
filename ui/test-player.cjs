@@ -9,8 +9,13 @@ const code=String.raw`
  }
  try{
    await wait(()=>s.files.length===1,'fixture missing')
-   finish();go('Clips')
-   await wait(()=>document.querySelector('.thumb video')?.readyState>=2,'thumbnail')
+   finish()
+   for(const n of [180,300,900,60]){
+     document.querySelector('[data-duration="'+n+'"]').click()
+     await wait(()=>s.target===n&&s.config.seconds===n,'duration '+n)
+   }
+   go('Clips')
+   await wait(()=>document.querySelector('.thumb canvas')&&!document.querySelector('.thumb video').hasAttribute('src'),'thumbnail')
    document.querySelector('.thumb').click()
    const v=$('player')
    await wait(()=>v.readyState>=2,'player')

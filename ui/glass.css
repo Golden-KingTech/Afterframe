@@ -197,3 +197,20 @@ button.swatch:not(.plain){width:23px;height:23px;padding:0}
 #answers button{display:block;text-align:left;width:100%;margin:7px 0;white-space:normal;color:#9ef9e5}
 #answers small{display:block;margin-top:5px;font-size:13px}
 @media(max-width:700px){#helpBtn kbd{display:none}#helpBtn{margin-right:6px;padding:7px 9px}}
+.replayTime{width:min(440px,100%);margin:17px 0 4px}
+.timeChoices{gap:7px;flex-wrap:wrap}
+.timeChoices button:not(.plain){padding:8px 15px;border-radius:15px;background:#2638629c}
+.timeChoices button[aria-pressed=true]:not(.plain){color:#06283b;background:#96f5e8}
+.timeInfo{margin-top:10px;gap:10px}
+.timeInfo progress{width:min(43%,155px);height:6px;border:0;border-radius:10px;overflow:hidden}
+.timeInfo progress::-webkit-progress-bar{background:#e5f2ff30}
+.timeInfo progress::-webkit-progress-value{background:#94f3db}
+.timeInfo small{font-variant-numeric:tabular-nums;color:#effcff}
+.deck .buttons{margin-top:15px;gap:8px}
+.deck .buttons button:not(.plain):not(:last-child){height:44px;padding:0 15px}
+.deck .buttons #timed:before{display:none}
+.deck .buttons button:nth-child(3):before{content:"";width:9px;height:9px;border-radius:50%;background:#ff8297}
+#trimTimes{gap:4px;margin:6px 0}
+#cutter #trimTimes button{padding:7px;margin:0}
+#trimTimes button:disabled{opacity:.4}
+#trimNote{display:block;line-height:1.35}

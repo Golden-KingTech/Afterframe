@@ -14,6 +14,7 @@ mod game;
 mod glass;
 mod menu;
 mod mp4;
+mod pack;
 mod nvidia;
 mod others;
 mod overlay;
@@ -226,7 +227,9 @@ impl App {
             });
             return;
         };
-        self.saving("Saving replay");
+        let seconds=(snapshot.video.last().unwrap().pts-snapshot.video[0].pts+buffer::SECOND/i64::from(snapshot.format.fps)) as f64/buffer::SECOND as f64;
+        log(&format!("Saving {seconds:.2}s from a {}s replay, {} frames",self.config.replay_seconds,snapshot.video.len()));
+        self.saving(if seconds+0.1<self.config.replay_seconds as f64{"Saving available replay (still filling)"}else{"Saving replay"});
         let (folder, kind) = self.place("Replay");
         self.write_in_background(move |window| {
             // Low priority, so writing the file does not disturb the game.
@@ -240,7 +243,8 @@ impl App {
         });
     }
 
-    fn toggle_recording(&mut self) {
+    fn toggle_recording(&mut self) {self.record_for(None)}
+    fn record_for(&mut self,duration:Option<u32>) {
         if self.recording {
             self.recording = false;
             self.shared.lock().unwrap().stop_recording();
@@ -250,7 +254,8 @@ impl App {
             let volume = self.config.own_volume;
             std::thread::spawn(move || sound::play(sound::ON, volume));
             let (sender, events) = mpsc::channel();
-            self.shared.lock().unwrap().start_recording(sender);
+            if let Some(n)=duration{self.shared.lock().unwrap().start_for(sender,Some(n))}
+            else{self.shared.lock().unwrap().start_recording(sender)}
             let (folder, kind) = self.place("Recording");
             self.write_in_background(move |window| {
                 window.notify(match mp4::record(&folder, &kind, events) {
@@ -612,7 +617,15 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
             look_for_news();
         }
         WM_TIMER if wparam.0==71=>events::poll(window),
-        WM_TIMER if wparam.0==72=>events::tick(window),
+        WM_TIMER if wparam.0==72=>{
+            events::tick(window);
+            APP.with_borrow_mut(|a|{
+                if let Some(a)=a.as_mut(){
+                    let finished=a.recording&&a.shared.lock().unwrap().remaining()==Some(0);
+                    if finished{a.toggle_recording();}
+                }
+            });
+        },
         WM_TIMER if wparam.0==73=>events::clip(window),
         WM_TIMER => watch(window),
         WM_NOTICE => {
@@ -740,10 +753,11 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         let stop = Arc::new(AtomicBool::new(false));
         let mut workers = Vec::new();
         if on {
-            if config.drive {
+            {
+                let force_disk = config.drive;
                 let (shared, stop, folder) = (shared.clone(), stop.clone(), config.output.clone());
                 workers.push(std::thread::spawn(move || {
-                    drive::run(&shared, &folder, &stop, |e| {
+                    drive::run(&shared, &folder, &stop, force_disk, |e| {
                         window.notify(Notice {
                             title: "Cannot keep the replay on the drive",
                             text: e.into(),

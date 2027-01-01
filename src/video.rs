@@ -425,7 +425,7 @@ fn fit(screen_width: u32, screen_height: u32, width: u32, height: u32) -> RECT {
 }
 
 /// Copies the SPS and PPS units (and the VPS of HEVC) out of a frame.
-fn parameter_sets(data: &[u8], hevc: bool) -> Vec<u8> {
+pub(crate) fn parameter_sets(data: &[u8], hevc: bool) -> Vec<u8> {
     let starts: Vec<usize> = (0..data.len().saturating_sub(3)).filter(|&i| data[i..i + 3] == [0, 0, 1]).collect();
     let mut header = Vec::new();
     for (n, &start) in starts.iter().enumerate() {
