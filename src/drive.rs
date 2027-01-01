@@ -169,7 +169,7 @@ mod tests {
 
     #[test]
     fn liquid_replay_reads_back_the_same_and_files_go_away() {
-        let folder = std::env::temp_dir().join(format!("afterframe-test-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("afterframe-drive-test-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{PREFIX}old.tmp")), "left by a power cut").unwrap();
         std::fs::write(folder.join("my clip.mp4"), "keep").unwrap();
