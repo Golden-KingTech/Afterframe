@@ -1,7 +1,5 @@
 [build]
-target = "x86_64-pc-windows-gnullvm"
+target = "x86_64-pc-windows-msvc"
 
-# Links with the linker that ships inside Rust, so no Build Tools, SDK or MinGW is needed.
-[target.x86_64-pc-windows-gnullvm]
-linker = "rust-lld"
-rustflags = ["-Clinker-flavor=ld.lld", "-Clink-self-contained=yes", "-Clink-arg=icon/app.res"]
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-Clink-arg=icon/app.res"]

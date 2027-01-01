@@ -1,10 +1,16 @@
 [package]
 name = "Afterframe"
-version = "1.0.4"
+version = "1.1.0"
 edition = "2024"
 description = "A very light instant replay and gameplay recorder for Windows"
 license = "MIT"
 publish = false
+
+[dependencies]
+wry = "0.53"
+raw-window-handle = "0.6"
+serde_json = "1"
+tiny_http = "0.12"
 
 [dependencies.windows]
 version = "0.101.0"
