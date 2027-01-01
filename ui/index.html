@@ -366,7 +366,7 @@ window.oncontextmenu=e=>e.preventDefault()
 window.addEventListener('mousedown',e=>{if(listening>=0){e.preventDefault();buttons|=e.buttons}},true)
 window.addEventListener('mouseup',e=>{if(listening>=0&&!e.buttons&&buttons){e.preventDefault();assign(e,['LMB','RMB','MMB','X1','X2'].filter((_,i)=>buttons&(1<<i)).join('+'));window.addEventListener('click',ev=>{ev.preventDefault();ev.stopImmediatePropagation()},{once:true,capture:true,signal:AbortSignal.timeout(60)})}},true)
 window.onkeydown=e=>{
- if(e.key==='Escape'){cancel();finish();return}
+ if(e.key==='Escape'){if($('guide').open){e.preventDefault();$('guide').close();return}cancel();finish();return}
  if(listening<0)return
  e.preventDefault()
  if(['Control','Shift','Alt','Meta'].includes(e.key))return
