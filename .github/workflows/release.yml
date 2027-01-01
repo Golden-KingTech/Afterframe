@@ -23,6 +23,15 @@ jobs:
           key: windows-rust-v1-${{ github.sha }}
           restore-keys: windows-rust-v1-
       - run: cargo check --locked
+      - name: Verify updater against a published Windows release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $env:AF_RELEASE_FIXTURE = Join-Path $env:RUNNER_TEMP 'published.json'
+          gh api repos/Golden-KingTech/Afterframe/releases/latest | Set-Content -Encoding utf8NoBOM $env:AF_RELEASE_FIXTURE
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo test --locked update::tests -- --nocapture
       - run: cargo test --locked pack::tests
       - run: cargo test --locked liquid_
       - name: Verify local thumbnails, playback, seeking and restore
@@ -45,7 +54,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Move-Item -Force ui/index.html.original ui/index.html
           Move-Item -Force src/studio.rs.original src/studio.rs
-          git diff --exit-code -- src/studio.rs ui/index.html
+          Move-Item -Force src/update.rs.original src/update.rs
+          git diff --exit-code -- src/studio.rs ui/index.html src/update.rs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item target/x86_64-pc-windows-msvc/debug/Afterframe.exe smoke/
           $probe = Start-Process smoke/Afterframe.exe -ArgumentList off -PassThru
@@ -53,7 +63,14 @@ jobs:
             Start-Sleep -Seconds 3
             Start-Process smoke/Afterframe.exe
             $null = $probe.WaitForExit(65000)
+            for ($j=0; $j -lt 25; $j++) {
+              if (Select-String -Path smoke/log.txt -SimpleMatch 'PASS thumbnail playback seek trash restore and restart' -Quiet) { break }
+              Start-Sleep -Seconds 1
+            }
             Get-Content smoke/log.txt
+            if ($j -eq 25) { throw "Updater restart failed" }
+            Start-Sleep -Seconds 2
+            if (Test-Path smoke/Afterframe.old.exe) { throw "Backup not cleaned" }
             if (!(Select-String -Path smoke/log.txt -SimpleMatch 'PASS thumbnail playback seek trash restore' -Quiet)) { throw "Media check failed" }
             $edited = Get-ChildItem smoke/Recordings -Filter 'Edit *.mp4' | Select-Object -First 1
             if (!$edited) { throw "No edit" }

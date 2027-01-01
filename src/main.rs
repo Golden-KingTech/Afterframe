@@ -490,25 +490,13 @@ fn look_for_news() {
     if playing || !(fresh || update::is_due()) {
         return;
     }
-    std::thread::spawn(move || {
-        // The internet may still be connecting when Windows has just started.
-        let tries = if fresh { 8 } else { 1 };
-        let Some(found) = (0..tries).find_map(|n| {
-            std::thread::sleep(std::time::Duration::from_secs(if n == 0 { 0 } else { 15 }));
-            update::look().ok()
-        }) else {
-            return;
-        };
-        // One may have started meanwhile. Then it is told later.
-        if found.is_some() && game::current().is_some() {
-            return;
-        }
-        FRESH.store(false, Ordering::Relaxed);
-        update::looked();
-        if let Some(release) = found {
-            popup::show(&release);
-        }
-    });
+    FRESH.store(false, Ordering::Relaxed);
+    update::check(true);
+}
+
+fn update_blocked() -> bool {
+    studio::transferring() || edit::active() || APP.with_borrow(|a|a.as_ref().is_none_or(|a|
+        a.recording || a.writers.iter().any(|w|!w.is_finished())))
 }
 
 /// Opens the settings at the new version. For any thread.
@@ -578,8 +566,7 @@ fn command(window: HWND, id: usize) {
         RESET=>events::reset(),
         SETTINGS => open_settings(),
         UPDATE => {
-            advanced();
-            settings::show_update();
+            studio::show_updates();
         }
         SMALL => {
             let _ = start_again(&["small"]).map_err(|e| log(&format!("Discord copy: {e}")));
@@ -618,6 +605,18 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
         }
         WM_TIMER if wparam.0==71=>events::poll(window),
         WM_TIMER if wparam.0==72=>{
+            if update::ready() {
+                if update_blocked() {
+                    update::failed("Update paused to protect an active recording, save, export or upload. Check again when finished.".into());
+                } else if let Err(e) = update::install() {
+                    update::failed(e);
+                } else {
+                    SKIP.set(APP.with_borrow(|a|a.as_ref().map_or(0,|a|a.skip)));
+                    UPDATED.set(true);
+                    let _ = unsafe { DestroyWindow(window) };
+                    return LRESULT(0);
+                }
+            }
             events::tick(window);
             APP.with_borrow_mut(|a|{
                 if let Some(a)=a.as_mut(){
@@ -742,7 +741,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         if config.auto_on_off {
             SetTimer(Some(hwnd), 1, 3000, None);
         }
-        // Local builds have no update feed.
+        SetTimer(Some(hwnd), NEWS, NEWS_FIRST, None);
         if on {
             SetTimer(Some(hwnd), TRIM, 4000, None);
         }

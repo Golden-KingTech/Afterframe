@@ -214,3 +214,10 @@ button.swatch:not(.plain){width:23px;height:23px;padding:0}
 #cutter #trimTimes button{padding:7px;margin:0}
 #trimTimes button:disabled{opacity:.4}
 #trimNote{display:block;line-height:1.35}
+
+#updater{margin-top:18px;padding:20px 24px;background:linear-gradient(120deg,#51e1d01c,#786cf311),#14203966}
+#updater h2{margin:3px 0 8px}#updater .cap,#updateBadge{color:#9ef7e3}
+#updater .row{flex-wrap:wrap;gap:12px}#updater small{display:block;margin-top:7px}
+#updater .releaseNotes{padding:13px 17px;margin:14px 0;border-radius:14px;background:#07112255;overflow-wrap:anywhere}
+#updater ul{margin:5px 0 0;padding-left:18px;color:var(--soft)}#updater progress{display:block;width:100%;accent-color:#8cf5dc;margin-top:10px}
+#updateBadge{font-size:12px;background:#63eed317;border-color:#94fff03b;margin-right:10px}#updateBadge[hidden]{display:none}

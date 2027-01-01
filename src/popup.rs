@@ -275,7 +275,7 @@ unsafe fn draw(dc: HDC, dpi: i32, release: &Release, hover: Option<Button>, glas
             let over = hover == Some(button);
             let (label, colors, front) = match button {
                 Button::Later => ("Later", if over { (0xFF34343A, 0xFF34343A) } else { (0xFF25252A, 0xFF25252A) }, 0xFFE8E8EA),
-                Button::Update => ("Update now", if over { (0xFFFFA25C, 0xFFF26A3A) } else { (0xFFF78B3C, 0xFFE8501F) }, 0xFFFFFFFF),
+                Button::Update => ("View update", if over { (0xFFFFA25C, 0xFFF26A3A) } else { (0xFFF78B3C, 0xFFE8501F) }, 0xFFFFFFFF),
             };
             fill(graphics, [x, top, w, h], px(8), colors, true);
             let (wide, high) = text.put(label, 14, true, 0, 0.0, 0.0, 1000.0);

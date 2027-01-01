@@ -75,3 +75,9 @@ Choose 1, 3, 5 or 15 minutes in Studio. This takes effect immediately and persis
 - The editor has Keep last presets for clips with enough source material. Existing short recordings cannot recover footage that was never captured.
 - At 20 Mbps, a 15-minute replay can use roughly 2.25 GB for video alone. Afterframe switches video to temporary files in your output folder once encoded frames reach 32 MiB. Choose Advanced → Always buffer on disk to start writing immediately. Leave enough free disk space. If disk writes fail, the recorder shortens history at keyframes to limit RAM.
 - Lossless replay audio packing comes from [Crust 1.0.8](https://github.com/kleo6647/Crust/commit/728781596a96bf124e8fcd7dac77b444a126b176). Audio, decoder and encoder resources, application UI and temporary queues still use memory. Close Studio to release its WebView while capture runs in the tray. Open players, edits and active transfers keep Studio alive.
+
+## In-app updates from 1.5.0
+
+Keep Afterframe.exe in its own writable folder. To upgrade an older build, quit through the tray and replace only Afterframe.exe in the same folder. From 1.5.0, open Advanced → App updates → Check for updates. Review the release notes, apply pending settings and save any replay you want to keep. Update & restart downloads the next stable Windows build from Golden-KingTech/Afterframe and verifies its size and SHA-256 against GitHub before replacing the program. The executable is unsigned.
+
+Afterframe checks on startup and daily when outside a detected game. Manual checks are always available. It never starts a download without a click. Finish any recording, clip save, export or upload before updating. Restarting clears unsaved replay history. Saved clips, keybinds and settings stay in their existing locations.

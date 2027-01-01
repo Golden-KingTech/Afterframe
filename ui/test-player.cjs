@@ -8,9 +8,14 @@ const code=String.raw`
    throw Error([label,v.readyState,v.networkState,v.currentSrc,v.error?.message,s.files.length,$('toast').textContent].join(' | '))
  }
  try{
-   await wait(()=>s.files.length===1,'fixture missing')
+   await wait(()=>s.files.length>0,'fixture missing')
+   if(s.files.length===2){
+     if(s.on||s.config.seconds!==900)throw Error('state lost')
+     post('probe',0,'PASS thumbnail playback seek trash restore and restart')
+     return
+   }
    finish()
-   for(const n of [180,300,900,60]){
+   for(const n of [180,300,60,900]){
      document.querySelector('[data-duration="'+n+'"]').click()
      await wait(()=>s.target===n&&s.config.seconds===n,'duration '+n)
    }
@@ -39,7 +44,12 @@ const code=String.raw`
    if(Math.abs(v.duration-4)>.18||v.videoWidth!==480||v.videoHeight!==480)throw Error('trim or crop failed')
    $('theater').close()
    go('Overlay');document.querySelector('.toolbar .primary').click()
-   post('probe',0,'PASS thumbnail playback seek trash restore')
+   go('Advanced')
+   $('checkUpdate').click()
+   await wait(()=>$('installUpdate'),'release available')
+   $('installUpdate').click()
+   await wait(()=>s.updater.phase==='error','waiting for restart')
+   throw Error(s.updater.error)
  }catch(e){post('probe',0,'FAIL '+e.message)}
 })()
 `
@@ -48,3 +58,17 @@ if(process.env.GITHUB_ACTIONS!=='true')throw Error('CI only')
 fs.copyFileSync(file,file+'.original');fs.copyFileSync(rust,rust+'.original')
 fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('</script>',code+'</script>'))
 fs.writeFileSync(rust,fs.readFileSync(rust,'utf8').replace(' "painted"=>',' "probe"=>{log(v["data"].as_str().unwrap());command(WINDOW.get(),QUIT);},\n "painted"=>'))
+// Only the debug smoke build substitutes its own binary for a new version.
+// Exercise check, IPC, verification, replacement, re-launch and backup removal.
+const updateFile='src/update.rs'
+fs.copyFileSync(updateFile,updateFile+'.original')
+fs.writeFileSync(updateFile,fs.readFileSync(updateFile,'utf8').replace('    use std::process::Stdio;',`
+    if cfg!(debug_assertions) {
+        let bytes=std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        if address==LATEST {
+            return Ok(serde_json::json!({"tag_name":"v9.9.9","body":"- Local upgrade test","assets":[{"name":FILE,"size":bytes.len(),"digest":format!("sha256:{}",sha256(&bytes))}]}).to_string().into_bytes());
+        }
+        progress(bytes.len());
+        return Ok(bytes);
+    }
+    use std::process::Stdio;`))

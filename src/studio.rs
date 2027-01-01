@@ -13,6 +13,7 @@ impl HasWindowHandle for Host{
 }
 thread_local!{
  static PICK:RefCell<Option<PathBuf>>=RefCell::new(None);
+ static UPDATES:Cell<bool>=Cell::new(false);
  static HOST:Cell<Option<HWND>>=Cell::new(None);
  static VIEW:RefCell<Option<wry::WebView>>=RefCell::new(None);
  static QUEUE:RefCell<Vec<String>>=RefCell::new(vec![]);
@@ -45,6 +46,8 @@ fn state(full:bool){
  "monitor":c.monitor,"device":c.mic_device,"volume":c.mic_volume,"sound":c.pc_volume,"alerts":c.own_volume,
  "split":c.mic_file,"drive":c.drive,"desktop":c.desktop_folder,"stretch":c.stretch,"power":c.autostart_on,
  "output":c.output.to_string_lossy()});}
+ data["updater"]=update::status();
+ if full && UPDATES.replace(false){data["showUpdates"]=json!(true);}
  Some(data)
  })else{return};
  if full{
@@ -120,6 +123,12 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
+ "checkUpdates"=>{update::check(false);state(false);}
+ "installUpdate"=>{
+    if update_blocked(){return Err("Finish recording, saving, exporting or uploading before updating.".into())}
+    update::begin(v["data"].as_str().unwrap_or_default())?;
+    state(false);
+ }
  "duration"=>resize(u32::try_from(id).map_err(|_|"Invalid duration")?)?,
  "timed"=>APP.with_borrow_mut(|a|->Outcome<()>{
     let app=a.as_mut().ok_or("Recorder unavailable")?;
@@ -227,6 +236,11 @@ pub fn show()->Outcome<()>{
  let _=SetForegroundWindow(h);
  Ok(())
  }
+}
+pub fn transferring()->bool{BUSY.load(Ordering::Relaxed)}
+pub fn show_updates(){
+ UPDATES.set(true);
+ if let Err(e)=show(){log(&format!("Dashboard: {e}"));advanced();settings::show_update();}
 }
 pub fn visible()->bool{HOST.get().is_some_and(|h|unsafe{IsWindowVisible(h).as_bool()})}
 

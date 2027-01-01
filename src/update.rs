@@ -6,8 +6,8 @@ use std::process::Command;
 use windows::Win32::Security::Cryptography::{BCRYPT_SHA256_ALG_HANDLE, BCryptHash};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-const LATEST: &str = "https://api.github.com/repos/kleo6647/Crust/releases/latest";
-const DOWNLOADS: &str = "https://github.com/kleo6647/Crust/releases/download";
+const LATEST: &str = "https://api.github.com/repos/Golden-KingTech/Afterframe/releases/latest";
+const DOWNLOADS: &str = "https://github.com/Golden-KingTech/Afterframe/releases/download";
 /// The app itself in a release, next to the zip for people who do not have it yet.
 const FILE: &str = "Afterframe.exe";
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -19,47 +19,42 @@ pub struct Release {
     /// What is new, one line each.
     pub changes: Vec<String>,
     sha256: String,
+    size: usize,
 }
 
 /// Windows' own curl does the downloading, so no network code is loaded while playing.
-fn download(address: &str) -> Result<Vec<u8>, String> {
-    let windows = std::env::var_os("SystemRoot").map_or_else(|| "C:\\Windows".into(), PathBuf::from);
-    let result = Command::new(windows.join("System32\\curl.exe"))
-        .args(["--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--user-agent", "Afterframe"])
-        .args(["--connect-timeout", "10", "--max-time", "120", "--max-filesize", "50000000", address])
+fn download(address: &str, limit: usize, mut progress: impl FnMut(usize)) -> Result<Vec<u8>, String> {
+    use std::process::Stdio;
+    use std::io::Read;
+    let windows = PathBuf::from(std::env::var_os("SystemRoot").ok_or("Missing Windows directory")?);
+    let mut child = Command::new(windows.join("System32/curl.exe"))
+        .args(["-q","--fail","--silent","--location","--proto","=https","--proto-redir","=https",
+               "--user-agent","Afterframe","--connect-timeout","10","--max-time","120",
+               "--max-filesize",&limit.to_string(),address])
         .creation_flags(CREATE_NO_WINDOW.0)
-        .output()
-        .map_err(|e| e.to_string())?;
-    if result.status.success() { Ok(result.stdout) } else { Err(String::from_utf8_lossy(&result.stderr).trim().into()) }
-}
-
-/// The first text with this name. Quotes inside of texts have a backslash, so they are never taken for a name.
-fn field<'a>(json: &'a str, name: &str) -> Option<&'a str> {
-    let after = &json[json.find(&format!("\"{name}\""))? + name.len() + 2..];
-    after.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?.split('"').next()
-}
-
-/// The whole text with this name, with its quotes and line ends as they were written.
-fn long_field(json: &str, name: &str) -> Option<String> {
-    let after = &json[json.find(&format!("\"{name}\""))? + name.len() + 2..];
-    let mut rest = after.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?.chars();
-    let mut text = String::new();
+        .stdin(Stdio::null()).stderr(Stdio::null()).stdout(Stdio::piped())
+        .spawn().map_err(|e| e.to_string())?;
+    let mut stream = child.stdout.take().unwrap();
+    let mut bytes = Vec::with_capacity(limit);
+    let mut chunk = [0u8; 32768];
     loop {
-        match rest.next()? {
-            '"' => return Some(text),
-            '\\' => match rest.next()? {
-                'n' => text.push('\n'),
-                'r' | 't' | 'b' | 'f' => text.push(' '),
-                'u' => {
-                    let code: String = rest.by_ref().take(4).collect();
-                    // Emoji take two of these, and are left out.
-                    text.extend(u32::from_str_radix(&code, 16).ok().and_then(char::from_u32));
-                }
-                c => text.push(c),
-            },
-            c => text.push(c),
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) if bytes.len()+n <= limit => {
+                bytes.extend_from_slice(&chunk[..n]);
+                progress(bytes.len());
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Invalid or oversized GitHub response.".into());
+            }
         }
     }
+    if !child.wait().map_err(|e|e.to_string())?.success() {
+        return Err("Could not download from GitHub. Check your connection and try again.".into());
+    }
+    Ok(bytes)
 }
 
 /// The list in the text of a release, without the signs for bold and code. Short, so it fits on a small screen.
@@ -69,21 +64,29 @@ fn changes(text: &str) -> Vec<String> {
 }
 
 fn numbers(version: &str) -> Option<[u32; 3]> {
-    let parts: Option<Vec<u32>> = version.split('.').map(|n| n.parse().ok()).collect();
+    let parts: Option<Vec<u32>> = version.split('.').map(|n| if n.bytes().all(|c| c.is_ascii_digit()) { n.parse().ok() } else { None }).collect();
     parts?.try_into().ok()
 }
 
 /// Reads GitHub's answer. None when `current` is the newest.
 fn read(json: &str, current: &str) -> Result<Option<Release>, String> {
-    let version = field(json, "tag_name").and_then(|t| t.strip_prefix('v')).ok_or("GitHub named no version")?;
-    if numbers(version).ok_or("GitHub named a strange version")? <= numbers(current).unwrap_or_default() {
+    let info: serde_json::Value = serde_json::from_str(json).map_err(|_| "Invalid release information")?;
+    if info["draft"] == true || info["prerelease"] == true { return Ok(None); }
+    let version = info["tag_name"].as_str().and_then(|t| t.strip_prefix('v')).ok_or("Missing release tag")?;
+    if numbers(version).ok_or("Invalid release version")? <= numbers(current).ok_or("Invalid app version")? {
         return Ok(None);
     }
-    let file = json.split("\"name\"").find(|f| f.trim_start_matches([':', ' ']).starts_with(&format!("\"{FILE}\"")));
-    let sha256 = file.and_then(|f| field(f, "digest")).and_then(|d| d.strip_prefix("sha256:"));
-    let sha256 = sha256.ok_or_else(|| format!("{version} has no {FILE}"))?.to_lowercase();
-    let changes = changes(&long_field(json, "body").unwrap_or_default());
-    Ok(Some(Release { version: version.into(), changes, sha256 }))
+    let file = info["assets"].as_array().and_then(|a| a.iter().find(|f| f["name"] == FILE))
+        .ok_or("Windows build is not available yet.")?;
+    let sha256 = file["digest"].as_str().and_then(|d|d.strip_prefix("sha256:"))
+        .filter(|d|d.len()==64 && d.bytes().all(|c| c.is_ascii_hexdigit()))
+        .ok_or("Missing GitHub checksum. Update blocked.")?.to_ascii_lowercase();
+    let size = file["size"].as_u64().filter(|n| (1..=67_108_864).contains(n))
+        .ok_or("Invalid Windows build size.")? as usize;
+    let body = info["body"].as_str().unwrap_or_default();
+    let mut changes = changes(body);
+    if changes.is_empty() && !body.is_empty() { changes.push(body.chars().take(500).collect()); }
+    Ok(Some(Release { version: version.into(), changes, sha256, size }))
 }
 
 /// Changed every time Afterframe has looked for a new version by itself.
@@ -106,12 +109,13 @@ pub fn looked() {
 }
 
 pub fn look() -> Result<Option<Release>, String> {
-    Err("No release feed for this local build.".into())
+    let bytes = download(LATEST, 1_048_576, |_|{})?;
+    read(std::str::from_utf8(&bytes).map_err(|_|"Invalid GitHub response")?, VERSION)
 }
 
 fn sha256(data: &[u8]) -> String {
     let mut hash = [0; 32];
-    let _ = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash) };
+    if unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut hash) }.0 != 0 { return String::new(); }
     hash.iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -120,19 +124,99 @@ fn new_and_old(app: &Path) -> (PathBuf, PathBuf) {
     (app.with_extension("new.exe"), app.with_extension("old.exe"))
 }
 
-/// Downloads the new app next to this one, and keeps it only if it is exactly the file on GitHub.
-pub fn fetch(release: &Release) -> Result<(), String> {
-    let data = download(&format!("{DOWNLOADS}/v{}/{FILE}", release.version))?;
-    if sha256(&data) != release.sha256 {
-        return Err("The download is damaged".into());
+use std::sync::Mutex;
+use serde_json::{Value, json};
+
+struct Status {
+    phase: &'static str,
+    release: Option<Release>,
+    percent: usize,
+    error: String,
+    verified: Option<Vec<u8>>,
+}
+static STATUS: Mutex<Status> = Mutex::new(Status {
+    phase: "idle", release: None, percent: 0, error: String::new(), verified: None,
+});
+
+pub fn status() -> Value {
+    let u = STATUS.lock().unwrap();
+    json!({"current": VERSION, "phase": u.phase, "percent": u.percent, "error": u.error,
+           "version": u.release.as_ref().map(|r| &r.version),
+           "changes": u.release.as_ref().map(|r| &r.changes),
+           "bytes": u.release.as_ref().map(|r|r.size)})
+}
+
+pub fn check(auto: bool) {
+    {
+        let mut u = STATUS.lock().unwrap();
+        if matches!(u.phase,"checking"|"downloading"|"verifying"|"ready"|"installing") { return; }
+        u.phase = "checking";
+        u.error.clear();
+        u.release = None;
     }
-    let app = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::fs::write(new_and_old(&app).0, data).map_err(|e| e.to_string())
+    std::thread::spawn(move || {
+        let result = look();
+        let mut u = STATUS.lock().unwrap();
+        match result {
+            Ok(found) => {
+                u.release = found.clone();
+                u.phase = if found.is_some() { "available" } else { "current" };
+                drop(u);
+                looked();
+                if auto && let Some(release) = found && crate::game::current().is_none() {
+                    crate::popup::show(&release);
+                }
+            }
+            Err(e) => {u.phase = "error"; u.error = e;}
+        }
+    });
+}
+
+fn validate(r: &Release, data: &[u8]) -> Result<(), String> {
+    if data.len() != r.size || !data.starts_with(b"MZ") || sha256(data) != r.sha256 {
+        return Err("File verification failed. Your installed version was kept.".into());
+    }
+    Ok(())
+}
+
+pub fn fetch(release: &Release) -> Result<(), String> {
+    let data = download(&format!("{DOWNLOADS}/v{}/{FILE}", release.version), release.size, |n| {
+        STATUS.lock().unwrap().percent = n*100/release.size;
+    })?;
+    STATUS.lock().unwrap().phase = "verifying";
+    validate(release, &data)?;
+    STATUS.lock().unwrap().verified = Some(data);
+    Ok(())
+}
+
+pub fn begin(version: &str) -> Result<(), String> {
+    let mut u = STATUS.lock().unwrap();
+    let r = u.release.clone().filter(|r|r.version==version && u.phase=="available")
+        .ok_or("Check for updates again.")?;
+    u.phase = "downloading";
+    u.percent = 0;
+    u.error.clear();
+    drop(u);
+    std::thread::spawn(move || match fetch(&r) {
+        Ok(()) => STATUS.lock().unwrap().phase = "ready",
+        Err(e) => failed(e),
+    });
+    Ok(())
+}
+
+pub fn ready() -> bool { STATUS.lock().unwrap().phase == "ready" }
+pub fn failed(error: String) {
+    let mut u = STATUS.lock().unwrap();
+    u.verified = None;
+    u.phase = "error";
+    u.error = error;
+    u.release = None;
 }
 
 /// Windows lets a running app be renamed, but not overwritten.
 fn swap(app: &Path) -> std::io::Result<()> {
     let (new, old) = new_and_old(app);
+    if old.try_exists()? { return Err(std::io::ErrorKind::AlreadyExists.into()); }
     std::fs::rename(app, &old)?;
     std::fs::rename(&new, app).inspect_err(|_| {
         let _ = std::fs::rename(&old, app);
@@ -141,7 +225,22 @@ fn swap(app: &Path) -> std::io::Result<()> {
 
 /// Puts the fetched app in the place of this one. It is used from the next start on.
 pub fn install() -> Result<(), String> {
-    std::env::current_exe().and_then(|app| swap(&app)).map_err(|e| e.to_string())
+    use std::io::Write;
+    let app = std::env::current_exe().map_err(|e|e.to_string())?;
+    let data = {
+        let mut u = STATUS.lock().unwrap();
+        u.phase = "installing";
+        u.verified.take().ok_or("No verified download")?
+    };
+    let new = new_and_old(&app).0;
+    let mut out = std::fs::File::create_new(&new)
+        .map_err(|e|format!("Use a writable folder and check for an existing .new.exe file. {e}"))?;
+    let write = out.write_all(&data).and_then(|_|out.sync_all());
+    drop(out);
+    write.and_then(|_|swap(&app)).map_err(|e| {
+        let _ = std::fs::remove_file(&new);
+        format!("Could not replace Afterframe. {e}")
+    })
 }
 
 /// Goes back to this app, for when the new one does not start.
@@ -168,32 +267,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_a_newer_release_with_the_app_counts() {
-        let json = |tag: &str| {
-            format!(
-                r#"{{"tag_name": "{tag}","name":"Afterframe","assets":[{{"name":"Afterframe-1.zip","digest":"sha256:aa"}},
-                {{"name": "Afterframe.exe","uploader":{{"login":"x"}},"digest":"sha256:BB"}}],"body":"\"tag_name\":\"v9.9.9\""}}"#
-            )
-        };
-        let found = Ok(Some(Release { version: "1.10.0".into(), changes: Vec::new(), sha256: "bb".into() }));
-        assert_eq!(read(&json("v1.10.0"), "1.9.3"), found);
-        assert_eq!(read(&json("v1.10.0"), "1.10.0"), Ok(None));
-        assert_eq!(read(&json("v1.10.0"), "2.0.0"), Ok(None));
-        for tag in ["1.10.0", "v1.10", "v1/../x", ""] {
-            assert!(read(&json(tag), "1.0.0").is_err(), "{tag}");
+    fn liquid_update_manifest() {
+        let data = b"MZtest";
+        let mut info = json!({"tag_name":"v1.10.0","body":"- **New** feature","assets":[
+            {"name":"Afterframe.exe","digest":format!("sha256:{}",sha256(data)),"size":data.len()}]});
+        let release = read(&info.to_string(),"1.9.3").unwrap().unwrap();
+        assert_eq!(release.changes, ["New feature"]);
+        assert!(validate(&release,data).is_ok());
+        assert!(validate(&release,b"MZevil").is_err());
+        assert!(validate(&release,b"MZ").is_err());
+        for current in ["1.10.0","2.0.0"] { assert_eq!(read(&info.to_string(),current),Ok(None)); }
+        for tag in ["1.10.0","v1.10","v1/../x","v2.0.0-beta",""] {
+            info["tag_name"]=json!(tag);
+            assert!(read(&info.to_string(),VERSION).is_err());
         }
-        assert!(read(&json("v2.0.0").replace("Afterframe.exe", "other"), "1.0.0").is_err());
-        assert!(read("Not found", "1.0.0").is_err());
+        info["tag_name"]=json!("v99.1.0");
+        info["prerelease"]=json!(true);
+        assert_eq!(read(&info.to_string(),VERSION),Ok(None));
+        info["prerelease"]=json!(false);
+        info["assets"][0]["digest"]=json!("sha256:bad");
+        assert!(read(&info.to_string(),VERSION).is_err());
+        info["assets"]=json!([]);
+        assert!(read(&info.to_string(),VERSION).is_err());
     }
 
     #[test]
-    fn reads_what_changed() {
-        let json = r#"{"tag_name":"v2.0.0","assets":[],"body":"**New**\r\n\r\n- **Update \"button\"**: go to *App*, `x`\r\n* Caf\u00e9 \ud83d\ude00\r\n\r\nNew here? - no"}"#;
-        assert_eq!(changes(&long_field(json, "body").unwrap()), ["Update \"button\": go to App, x", "Café"]);
-        assert_eq!(long_field(r#"{"body":null}"#, "body"), None);
-        assert_eq!(long_field(r#"{"body":"cut of"#, "body"), None);
-        let long = format!("- {}\n", "é".repeat(500)).repeat(20);
-        assert!(changes(&long).len() == 6 && changes(&long)[0].chars().count() == 160);
+    fn liquid_release_asset() {
+        let Ok(path)=std::env::var("AF_RELEASE_FIXTURE") else{return};
+        let r=read(&std::fs::read_to_string(path).unwrap(),"0.0.0").unwrap().unwrap();
+        let data=download(&format!("{DOWNLOADS}/v{}/{FILE}",r.version),r.size,|_|{}).unwrap();
+        validate(&r,&data).unwrap();
+        println!("Verified official Afterframe {} download ({} bytes)",r.version,r.size);
     }
 
     #[test]
