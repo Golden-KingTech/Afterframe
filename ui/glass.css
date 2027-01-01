@@ -1,0 +1,80 @@
+/* Gradient edge mask adapted from electrikmilk/liquid-css (MIT, see Liquid-CSS-LICENSE.txt). */
+body,body.demo{--soft:#ced6ee;--mint:#9bffed;--line:#e6f5ff30;background:#070d2087;color:#f7faff;font-family:"Segoe UI Variable Text","Segoe UI",sans-serif}
+body.demo{background:#080f24}
+#app{isolation:isolate;display:block;position:relative;--rail:84px;--gap:26px;background:linear-gradient(115deg,#080d27b3 5%,#0c12342b 62%),linear-gradient(0deg,#060d22c4 2%,transparent 70%);border:1px solid #e5efff40}
+#app:before{content:"";position:absolute;inset:0;z-index:-2;background:var(--lens) 50% 47%/cover;opacity:.81;transition:transform .9s,filter .75s}
+#app:not(.home):before{transform:scale(1.06);filter:blur(10px) brightness(.77)}
+#app:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(90deg,#07132ed9 0%,#0715339e 29%,transparent 76%),linear-gradient(0deg,#070d21b3,transparent 60%)}
+header{position:absolute;z-index:4;inset:0 0 auto 0;background:none;border:0;padding:0 26px 0 34px;height:77px;gap:0;cursor:move}
+.logo{font-size:21px;letter-spacing:-.9px;gap:18px;font-weight:600}.logo svg{width:42px;height:42px;filter:drop-shadow(0 3px 12px #67caff70)}
+.glass,.frost,.pill,.win,aside,#list,.pop,dialog,button:not(.plain),input,select{border-radius:24px;border:0;background:linear-gradient(125deg,#d7eaff1c,#d8e6ff09 70%),#0813327d;box-shadow:inset 0 1px #ffffff41,inset 0 -1px #d5ecff11,0 12px 35px #02071426;backdrop-filter:blur(32px) saturate(145%);-webkit-backdrop-filter:blur(32px) saturate(145%)}
+.glass,.frost,.pill,.win,#list,button:not(.plain){position:relative}
+.glass:after,.frost:after,.win:after,.pill:after,aside:after,#list:after,button:not(.plain):after,dialog:after{
+ content:"";position:absolute;pointer-events:none;inset:0;border-radius:inherit;padding:1px;
+ background:linear-gradient(138deg,#ffffff75,#d9faff12 32%,#dce9ff29 68%,#d9faff62);
+ mask:linear-gradient(#000 0 0) exclude,linear-gradient(#000 0 0) content-box}
+.win{padding:6px;gap:7px;border-radius:28px;cursor:default;background-color:#0b143148}
+.win button:not(.plain){padding:0;width:28px;height:28px;box-shadow:inset 0 1px 2px #ffffff80;background:#a2d9ff40;border-radius:50%;color:#f4faff}
+.win button:nth-child(2){background:#ac9dff70}.win button:last-child{background:#ff9bad66}
+.win button:hover{background:#88e8ff87}.win button:last-child:hover{background:#fa7087}
+.win svg{width:13px;stroke-width:2.1}
+aside{position:absolute;top:92px;bottom:26px;left:20px;padding:12px 8px;display:flex;align-items:center;width:68px;border-radius:34px;overflow:visible;z-index:3;background-color:#0d193547}
+aside .cap,aside span{display:none}
+nav{display:grid;gap:5px}
+nav button:not(.plain),aside button.plain{position:relative;justify-content:center;padding:0;width:48px;height:48px;background:none;box-shadow:none;backdrop-filter:none;border-radius:50%;margin:0;color:#bfcce5}
+nav button:not(.plain):after{display:none}
+aside svg{width:21px;height:21px}
+nav button.active:not(.plain){background:linear-gradient(135deg,#91f7f6,#8cc2ff);box-shadow:inset 0 1px 3px #fff9,0 4px 22px #56ccff44;color:#062441}
+aside button:hover span,aside button:focus-visible span{display:block;position:absolute;left:59px;background:#122444ed;padding:8px 14px;color:#fff;border-radius:14px;box-shadow:inset 0 1px #fff3}
+aside button.plain:hover,nav button:hover:not(.plain){background:#dcfaff26}
+main{height:100%;padding:89px 32px 26px 117px;scrollbar-width:thin}
+section{max-width:1410px;margin:0 auto}
+h1{font-weight:580;letter-spacing:-1.25px;font-size:33px}h2{font-size:19px;font-weight:600}
+button:not(.plain),input,select{border-radius:16px;background-color:#f2faff10;box-shadow:inset 0 1px #ffffff24;backdrop-filter:blur(14px);padding:11px 17px;transition:.24s}
+button:not(.plain):hover{background-color:#b6faff30;box-shadow:inset 0 1px #fff8,0 6px 25px #88eaff24}
+button.primary:not(.plain){background:linear-gradient(115deg,#a9fff0,#7de8f9 68%,#93ceff);box-shadow:inset 0 2px 2px #ffffff88,0 6px 25px #4af2e333;color:#032738}
+button.primary:not(.plain):hover{filter:brightness(1.09);transform:translateY(-2px)}
+button:focus-visible{outline:2px solid #a1fffb;outline-offset:3px}
+button.switch:not(.plain){padding:4px;width:45px;min-width:45px}.switch.yes:not(.plain){background:#88f3e6}
+button.binding:not(.plain){padding:8px 11px;border-radius:12px}button.binding.active{outline:1px solid var(--mint)}
+button.icon:not(.plain),.icon{width:43px;height:43px;padding:0;border-radius:15px;color:#bffafc;background:#a7f5ff1c}
+.hero{margin:16px 0 20px;background:#07142966}.hero:before{background:linear-gradient(90deg,#071430b3,transparent)}
+.hero canvas,.showcase canvas{display:none}
+.showcase{background:linear-gradient(120deg,#19346244,#090e3033),var(--lens) center 44%/cover}
+.hud{border-radius:19px;background-color:#10193798}
+.box{padding:21px 25px}.box>.item:last-child{padding-bottom:4px}
+.pill{display:inline-flex;padding:8px 14px;gap:10px;max-width:31vw;background-color:#0a17355c;font-size:13px}
+.home main{padding-top:92px}
+.home section{min-height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:26px}
+.deck{padding:10px 0 5px 8px;flex:1;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;min-height:295px}
+.deck h1{font-size:clamp(40px,5vw,74px);line-height:1.13;letter-spacing:-.06em;margin:17px 0 12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:73vw;padding-right:.08em;font-weight:600;text-shadow:0 4px 28px #060e3040}
+.deck p{font-size:15px;color:#dde6ff;display:flex;align-items:center;gap:12px;text-shadow:0 1px 7px #081327}
+.sep{width:4px;height:4px;background:#b3cced;border-radius:50%}
+.buttons{margin-top:29px;flex-wrap:wrap}.buttons button:not(.plain){height:50px;border-radius:25px;padding:0 22px}
+.buttons button:last-child:not(.plain){width:50px;padding:0}
+.buttons button:nth-child(2):before{content:"";width:10px;height:10px;background:#ff7e93;box-shadow:0 0 10px #ff657666;border-radius:50%}
+.buttons kbd{margin-left:4px;font-weight:600}
+.below{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(280px,1fr);gap:18px}
+.below .glass{padding:19px 23px 15px;border-radius:26px;background-color:#08132f72}
+.below .plain{padding:6px;color:#e5f5ff;font-size:13px}
+#list{margin:16px 0 0;padding:0 23px 12px}
+.below #list{border:0;box-shadow:none;background:none;backdrop-filter:none;margin:6px 0 0;padding:0}
+.below #list:after{display:none}
+#list .item{padding:14px 0}.below #list .item:last-child{padding-bottom:6px}
+#list .item button:last-child{padding:8px 12px;border-radius:20px;font-size:12px}
+#list .item button:last-child svg{width:16px}
+.stat{display:flex;align-items:center;gap:11px;padding:11px 0;border-bottom:1px solid #ffffff19;color:#dde6ff}
+.stat:last-child{border:none}.stat svg{color:#97edfb}.stat b{color:white;font-size:17px;font-variant-numeric:tabular-nums}
+.stats h2{margin:4px 0 8px}
+input[type=range]{width:43%;accent-color:#9dfbed;padding:4px}
+select{color-scheme:dark;max-width:57%;min-width:97px;border:1px solid #ffffff21;padding:8px 12px;border-radius:14px}
+option{background:#1e2a48}
+.foot{position:relative}.foot small{color:white;text-shadow:0 1px 6px #080d21}
+.pop{background-color:#0c193bd9}
+dialog{color:white;max-width:min(460px,85vw);padding:26px;background-color:#081534c7}
+dialog::backdrop{background:#04091b66;backdrop-filter:blur(10px)}
+dialog p{margin:16px 0 22px;overflow-wrap:anywhere}
+@media(max-height:680px){aside{top:76px;bottom:14px}nav{gap:2px}nav button:not(.plain),aside button.plain{height:41px;width:41px}main,.home main{padding-top:77px}.deck{min-height:228px}.home section{gap:16px}.buttons{margin-top:18px}}
+@media(max-height:470px){aside{overflow-y:auto}aside button{flex:none}}
+@media(max-width:955px){.below{grid-template-columns:1fr}.grid{grid-template-columns:1fr}main{padding-left:100px;padding-right:16px}aside{left:14px}.deck{min-height:240px}.below .glass{padding:15px 18px}.deck p{font-size:13px}.buttons button:not(.plain){padding:0 14px}.buttons kbd{display:none}}
+@media(max-width:630px){.item,.row:not(.win):not(.logo){flex-wrap:wrap}.buttons{gap:6px}.deck{padding-left:0}.deck h1{font-size:36px}.logo{gap:5px;font-size:16px}.deck p{gap:6px}header{padding:0 12px}.item small{overflow-wrap:anywhere}}

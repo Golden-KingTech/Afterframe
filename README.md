@@ -4,6 +4,8 @@
 
 Windows x64 instant replay and gameplay recorder derived from [Crust 1.0.4](https://github.com/kleo6647/Crust/tree/893dc9cc5cf081ff23606fd74ff098db513770cc) by kleo6647. MIT license included. This is an independent source build. Upstream releases do not contain the changes here.
 
+The 1.2 dashboard uses a custom frameless window with a floating glass control cluster. Drag the top area to move it. Hover over the left rail to see each label. Gradient edge masks adapted from [Liquid CSS](https://github.com/electrikmilk/liquid-css) under MIT, see ui/Liquid-CSS-LICENSE.txt.
+
 ## Start here
 
 Extract to a writable folder and open Afterframe.exe. The unsigned x64 build needs Edge WebView2. Enable Windows 11 transparency for acrylic. If WebView2 fails to initialize, native advanced settings remain available. The splash waits ten seconds before the fluid logo animation. Esc skips it. Close hides the dashboard to the tray. Quit app stops capture.

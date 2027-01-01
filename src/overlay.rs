@@ -79,7 +79,7 @@ pub fn action(id:usize) -> Result<()> {
                 RegisterClassW(&wc);
                 let h = CreateWindowExW(WS_EX_NOACTIVATE|WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_TRANSPARENT|WS_EX_LAYERED,
                     class,w!("Afterframe"),WS_POPUP,0,0,0,0,None,None,Some(instance),None)?;
-                if let Err(e) = SetLayeredWindowAttributes(h,COLORREF(0),218,LWA_ALPHA) {
+                if let Err(e) = SetLayeredWindowAttributes(h,COLORREF(0),224,LWA_ALPHA) {
                     let _ = DestroyWindow(h);
                     return Err(e);
                 }
@@ -92,7 +92,7 @@ pub fn action(id:usize) -> Result<()> {
         refresh();
         let (width,height) = (px(352),px(if FULL.get() { 405 } else { 94 }));
         let (x,y) = position(CORNER_INDEX.get(),width,height,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),px(20));
-        let _=SetWindowRgn(hwnd,Some(CreateRoundRectRgn(0,0,width+1,height+1,px(28),px(28))),true);
+        let _=SetWindowRgn(hwnd,Some(CreateRoundRectRgn(0,0,width+1,height+1,px(38),px(38))),true);
         SetWindowPos(hwnd,Some(HWND_TOPMOST),x,y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW)?;
         let _ = InvalidateRect(Some(hwnd),None,false);
         Ok(())
@@ -123,10 +123,14 @@ fn draw(dc:HDC,p:&Panel) {
             FillRect(dc,&RECT{left:0,top:px(top),right:px(352),bottom:px(bottom)},brush);
             let _ = DeleteObject(brush.into());
         };
-        let accent = if p.recording { 0x7970FF } else { 0xCFE855 };
-        fill(0,405,0x291C17);
-        fill(0,2,accent);
-        fill(89,90,0x53402D);
+        let accent = if p.recording { 0x7970FF } else { 0xEBF48F };
+        fill(0,405,0x311D16);
+        for n in 0..32u32 {
+            let v=32-n;
+            fill(n as i32*3,n as i32*3+3,0x311D16+v*0x020101);
+        }
+        fill(0,1,0xECDCCA);
+        fill(89,90,0x745B51);
         let font = CreateFontW(-px(14),0,0,0,500,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,0,w!("Segoe UI"));
         let old = SelectObject(dc,font.into());
         SetBkMode(dc,TRANSPARENT);
@@ -138,12 +142,12 @@ fn draw(dc:HDC,p:&Panel) {
         };
         text("AFTERFRAME",9,false,0xFFFFFF);
         text(&p.status,9,true,accent);
-        text(&p.info,34,false,0xD0BCA7);
+        text(&p.info,34,false,0xF6DFCF);
         text(&p.stats,59,false,accent);
         for (i,(label,key)) in p.rows.iter().enumerate() {
             let y = 96+i as i32*25;
             text(label,y,false,0xFFEFDF);
-            text(key,y,true,0xCFE855);
+            text(key,y,true,0xEBF48F);
         }
         SelectObject(dc,old);
         let _ = DeleteObject(font.into());

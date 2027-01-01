@@ -32,6 +32,7 @@ jobs:
           New-Item -ItemType Directory -Path dist | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/Afterframe.exe dist/
           Copy-Item LICENSE dist/LICENSE.txt
+          Copy-Item ui/Liquid-CSS-LICENSE.txt dist/
           Copy-Item README.md dist/Guide.md
           (Get-FileHash dist/Afterframe.exe -Algorithm SHA256).Hash | Set-Content dist/SHA256.txt
       - uses: actions/upload-artifact@v4

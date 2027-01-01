@@ -1,5 +1,5 @@
 <!doctype html><html lang=en><meta charset=utf-8>
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <title>Afterframe</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#f4f6ff;--soft:#b0b6cd;--mint:#83f6dd;--line:#e1faff21;--veil:linear-gradient(117deg,#d3efff12,#cfdfff05);user-select:none;overflow:hidden;background:radial-gradient(ellipse at 82% 4%,#664dab4a,transparent 58%),radial-gradient(ellipse at 10% 80%,#14899236,transparent 53%),#090e1bba}
@@ -13,9 +13,35 @@ main>section{animation:in .48s cubic-bezier(.18,.8,.24,1)}@keyframes in{from{opa
 #intro{position:fixed;inset:0;background:radial-gradient(ellipse at center,#19283e,#080d19 72%);z-index:20;transition:opacity .5s}#water{width:100%;height:100%}#skip{position:absolute;bottom:25px;right:25px}.bar{width:200px;height:3px;border-radius:6px;background:#ffffff17;overflow:hidden;margin:13px auto}.bar i{display:block;height:100%;background:linear-gradient(90deg,#72f5dc,#b9a5ff)}#load{position:absolute;top:60%;width:100%;text-align:center}
 @media(max-width:1020px){#app{grid-template-columns:168px 1fr}aside{padding:17px 8px}main{padding:17px}.box,.metrics>div{padding:14px}.metrics .icon{display:none}.grid{gap:10px}}@media(max-width:850px){#app{grid-template-columns:65px 1fr}aside span,aside .cap{display:none}aside button{justify-content:center}.grid{grid-template-columns:1fr}.hero{padding:20px}.row{gap:8px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
-<div id=app><header><b class="row logo" id=brand></b><div class=fill id=drag style="height:100%"></div><div class="win row" id=win></div></header><aside><div class=cap>Workspace</div><nav></nav><div class=fill></div><button class=plain id=advanced></button><button class=plain id=quit></button></aside><main></main></div>
+<link rel="stylesheet" href="lens.css">
+<link rel="stylesheet" href="glass.css">
+<div id=app><header><b class="row logo" id=brand></b><div class=fill id=drag style="height:100%"></div><div class="win row" id=win></div></header><aside><div class=cap>Workspace</div><nav></nav><div class=fill></div><button class=plain aria-label="Advanced settings" id=advanced></button><button class=plain aria-label="Quit" id=quit></button></aside><main></main></div>
 <div class=pop hidden id=toast></div><div id=intro><canvas id=water></canvas><div id=load><span class=cap>Preparing Afterframe</span><div class=bar><i></i></div></div><button class=plain id=skip>Skip intro　Esc</button></div>
+<dialog id=confirm><h2>Share this clip?</h2><p id=description></p><div class=row><button autofocus onclick="$('confirm').close()">Cancel</button><button class=primary id=upload>Upload clip</button></div></dialog>
 <script>
+/* Glass edge mask adapted from electrikmilk/liquid-css.
+MIT License
+
+Copyright (c) 2023 Brandon Jordan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+*/
 /*INTRO*/
 const $=id=>document.getElementById(id),main=document.querySelector('main'),native=!!window.ipc;
 const paths={
@@ -26,8 +52,9 @@ const monogram='<svg viewBox="0 0 104 100"><defs><linearGradient id="g" x2="1" y
 $('brand').innerHTML=monogram+'Afterframe'
 function post(cmd,id=0,data){if(native)window.ipc.postMessage(JSON.stringify({cmd,id,data}));else if(cmd==='save'){s.config=data;notice('Preview changes applied')}else if(cmd==='action'){if(id===13)s.kills++;if(id===14)s.kills=0;if(id===2)s.recording=!s.recording;live()}}
 $('win').innerHTML=['min','max','hide'].map(n=>'<button title="'+(n==='hide'?'Hide to tray':n)+'" onclick="post(\''+n+'\')">'+icon(n)+'</button>').join('')
-$('drag').onmousedown=e=>{if(!e.button)post('drag')};$('drag').ondblclick=()=>post('max')
-$('advanced').innerHTML=icon('sliders')+'<span>Advanced</span>';$('advanced').onclick=()=>post('advanced')
+document.querySelector('header').onmousedown=e=>{if(!e.button&&!e.target.closest('.win'))post('drag')}
+document.querySelector('header').ondblclick=e=>{if(!e.target.closest('.win'))post('max')}
+$('advanced').innerHTML=icon('sliders')+'<span>Advanced</span>';$('advanced').onclick=()=>go('Advanced')
 $('quit').innerHTML=icon('off')+'<span>Quit app</span>';$('quit').onclick=()=>post('action',5)
 const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),tau=2*Math.PI
 function water(t){
@@ -54,34 +81,26 @@ function water(t){
  }
  c.globalAlpha=fade;c.fillStyle='white';c.font='600 17px Segoe UI';c.textAlign='center';c.fillText('Afterframe',0,65+5*(1-fade))
 }
-function ribbon(canvas){
- if(!canvas)return
- const w=canvas.width=1700,h=canvas.height=510,c=canvas.getContext('2d')
- c.scale(w/1000,h/300)
- for(let j=0;j<3;j++)for(let i=0;i<370;i++){
- let v=i/370,g=c.createLinearGradient(340,300,1010,0)
- ;(j===1?['#201967','#8352ea','#dac7ff','#6950d9','#2e247c']:['#0c2864','#3c87e0','#9dfcef','#20cdb8','#282259']).forEach((a,k)=>g.addColorStop(k/4,a))
- c.strokeStyle=g;c.lineWidth=i%19===0?1.25:.85;c.globalAlpha=.045+.52*v**6+.09*Math.sin(v*7)**2
- c.beginPath();c.moveTo(-10,250+v*50)
- if(!j)c.bezierCurveTo(600,390-v*100,620,-300+v*320,1080,100-v*220)
- if(j===1)c.bezierCurveTo(750,-60+v*450,650,460-v*480,1060,-90+v*290)
- if(j===2)c.bezierCurveTo(430,540-v*100,600,390-v*470,1080,130+v*230)
- c.stroke()
- }
-}
 let s={files:[]},draft,page='Studio',listening=-1,buttons=0,timeout
 const pages=['Studio','Clips','Highlights','Overlay','Keybinds','Capture'],labels=['Save replay','Start / stop recording','Mark kill','Reset kills','Show / hide HUD','Move HUD','Compact HUD','Mute microphone','Recorder power','Discord copy','Open folder','Open dashboard']
 const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(id,text,n='',cl='')=>'<button class="'+cl+'" onclick="post(\'action\','+id+')">'+(n?icon(n):'')+text+'</button>'
 function notice(t){clearTimeout(timeout);$('toast').textContent=t;$('toast').hidden=false;timeout=setTimeout(()=>$('toast').hidden=true,4000)}
 function live(){
+ let mic=document.querySelector('.buttons button:last-child')
+ if(mic){
+   mic.title=!s.config.mic?'Enable mic in Capture':s.muted?'Unmute mic':'Mute mic'
+   mic.setAttribute('aria-label',mic.title)
+   mic.style.color=(!s.config.mic||s.muted)?'#ff9cac':'#aeffe8'
+   mic.onclick=()=>s.config.mic?post('action',9):go('Capture')
+ }
  let values={game:s.game||'Desktop',fps:s.fps,latency:s.latency,kills:s.kills,status:s.recording?'Recording':s.on?'Replay on':'Capture off',rec:s.recording?'Stop recording':'Record',mic:s.muted?'Unmute':'Mute',connection:s.connection,upload:s.busy?'Uploading…':''}
  for(let [k,v] of Object.entries(values))document.querySelectorAll('[data-'+k+']').forEach(el=>el.textContent=v)
 }
 window.receive=v=>{
  Object.assign(s,v)
  if(v.config){draft=structuredClone(v.config);render();post('painted')}
- if(v.files)clips();if(v.refresh)post("refresh")
+ if(v.picked){draft.output=v.picked;if($('locationText'))$('locationText').textContent=v.picked}if(v.files)clips();if(v.refresh)post("refresh")
  if(v.error)notice(v.error)
  if(v.link){if(v.link.startsWith('https://litter.catbox.moe/')){
  let el=$('toast');clearTimeout(timeout);el.hidden=false;el.innerHTML='24-hour link　<input readonly size=40> <button onclick="this.parentNode.hidden=true">Done</button>';let i=el.querySelector('input');i.value=v.link;i.select();document.execCommand('copy')
@@ -89,31 +108,47 @@ window.receive=v=>{
  live()
 }
 function go(to){cancel();page=to;main.scrollTop=0;render();if(['Studio','Clips'].includes(to))post('refresh')}
+function ask(i){
+ const f=s.files[i]
+ $('description').textContent=f.name+' will be uploaded to Litterbox. Anyone with the link can view or copy the entire clip, including audio. The link expires in 24 hours.'
+ $('upload').onclick=()=>{$('confirm').close();if(s.files[i]===f)post('share',i);else notice('The list changed. Select the clip again.')}
+ $('confirm').showModal()
+}
 function clips(){
  if(!$('list'))return
  let q=($('search')?.value||'').toLowerCase(),items=s.files.map((f,i)=>({...f,i})).filter(f=>(f.name+' '+f.folder).toLowerCase().includes(q))
- $('list').innerHTML=items.slice(0,page==='Studio'?2:200).map(f=>'<div class="item"><button class=icon title="Play clip" onclick="post(\'play\','+f.i+')">'+icon('play')+'</button><div class=fill><div class=clip>'+esc(f.name)+'</div><small>'+esc(f.folder)+'　·　'+f.mb+' MB　·　'+new Date(f.time*1000).toLocaleDateString()+'</small></div><button title="Create a public 24-hour link" onclick="post(\'share\','+f.i+')">'+icon('share')+' Share</button></div>').join('')||'<p style="padding:22px 0">'+(q?'No matching clips':'Save a replay to see it here.')+'</p>'
+ $('list').innerHTML=items.slice(0,page==='Studio'?2:200).map(f=>'<div class="item"><button class=icon title="Play clip" onclick="post(\'play\','+f.i+')">'+icon('play')+'</button><div class=fill><div class=clip>'+esc(f.name)+'</div><small>'+esc(f.folder)+'　·　'+f.mb+' MB　·　'+new Date(f.time*1000).toLocaleDateString()+'</small></div><button title="Create a public 24-hour link" onclick="ask('+f.i+')">'+icon('share')+' Share</button></div>').join('')||'<p style="padding:22px 0">'+(q?'No matching clips':'Save a replay to see it here.')+'</p>'
 }
 const toggle=(id,title,desc='')=>'<div class=item><div>'+title+'<small>'+desc+'</small></div><button role=switch aria-label="'+title+'" aria-checked="'+draft[id]+'" class="switch '+(draft[id]?'yes':'')+'" onclick="draft[\''+id+'\']=!draft[\''+id+'\'];this.classList.toggle(\'yes\');this.setAttribute(\'aria-checked\',draft[\''+id+'\'])"></button></div>'
 const select=(id,title,opts)=>'<div class=item>'+title+'<select onchange="draft[\''+id+'\']=+this.value">'+[...new Set([...opts,draft[id]])].map(n=>'<option '+(draft[id]===n?'selected':'')+' value="'+n+'">'+(n||'Native')+'</option>').join('')+'</select></div>'
 const metric=(n,title,key)=>'<div><span class=icon>'+icon(n)+'</span><div><small>'+title+'</small><b data-'+key+'></b></div></div>'
 function render(){
- document.querySelector('nav').innerHTML=pages.map(n=>'<button class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
+ $('app').classList.toggle('home',page==='Studio')
+ $('advanced').classList.toggle('active',page==='Advanced')
+ document.querySelector('nav').innerHTML=pages.map(n=>'<button aria-label="'+n+'" class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
  let c=draft,k=c.keys,body='',title=page,actions='<span class="pill mint"><i class=dot></i><span data-status></span></span>'
  if(page==='Studio'){
- title='Capture studio';actions='<span class="pill clip" style="max-width:26vw">'+icon('game')+'<span data-game class=clip></span></span>'+btn(3,'','folder')
- body=`<div class="hero glass"><canvas id=silk></canvas><div class="row mint"><i class=dot></i><b data-status></b></div><div class=time>${String(Math.floor(c.seconds/60)).padStart(2,'0')}:${String(c.seconds%60).padStart(2,'0')}</div><p>Replay length　 ·　 ${c.size?c.size+'p':'Native'} / ${c.rate} FPS　 ·　 ${c.codec?'HEVC':'H.264'}</p>
- <div class=row style="margin-top:23px">${btn(1,'Save replay <kbd>'+esc(k[0])+'</kbd>','save','primary')}${btn(2,'<span data-rec></span>','Capture')}${btn(9,c.mic?'<span data-mic></span>':'Mic off','mic')}</div></div>
- <div class="glass metrics">${metric('fps','Capture FPS','fps')}${metric('signal','Network RTT','latency')}${metric('target','Session kills','kills')}<div>${btn(13,'Mark kill','target')}</div></div>
- <div class="row spread"><h2>Recent clips</h2><button class=plain onclick="go('Clips')">View library　→</button></div><div id=list></div>`
+ const stat=(n,title,key)=>'<div class=stat>'+icon(n)+'<span class=fill>'+title+'</span><b data-'+key+'></b></div>'
+ body=`<div class=deck>
+ <span class="pill mint"><i class=dot></i><b data-status></b></span>
+ <h1 data-game></h1><p>${c.seconds}s replay <i class=sep></i> ${c.size?c.size+'p':'Native'} at ${c.rate} FPS <i class=sep></i> ${c.codec?'HEVC':'H.264'}</p>
+ <div class="row buttons">${btn(1,'Save replay <kbd>'+esc(k[0])+'</kbd>','save','primary')}${btn(2,'<span data-rec></span>')}${btn(9,'','mic')}</div></div>
+ <div class=below><div class=glass><div class="row spread"><h2>Recent clips</h2><button class=plain onclick="go('Clips')">View all　→</button></div><div id=list></div></div>
+ <div class="glass stats"><div class="row spread"><h2>Session</h2><button class=plain onclick="post('action',13)">＋ Mark kill</button></div>
+ ${stat('fps','Capture FPS','fps')}${stat('signal','Network RTT','latency')}${stat('target','Kills','kills')}</div></div>`
+ }
+ if(page==='Advanced'){
+ const choose=(id,title,values)=>'<div class=item>'+title+'<select onchange="draft[\''+id+'\']=this.value">'+[['','Windows default'],...(values||[])].map(([key,name])=>'<option value="'+esc(key)+'" '+(c[id]===key?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select></div>'
+ const level=(id,title,max)=>'<label class=item>'+title+'<input type=range min=0 max='+max+' value="'+(c[id]??100)+'" oninput="draft[\''+id+'\']=+this.value;this.nextElementSibling.textContent=this.value+\'%\'"><output>'+(c[id]??100)+'%</output></label>'
+ body=`<div class=grid style="margin-top:18px"><div class="glass box"><h2>Devices & sound</h2>${choose('monitor','Display',c.screens)}${choose('device','Microphone',c.devices)}${level('sound','System',200)}${level('volume','Microphone',300)}${level('alerts','Notifications',100)}${toggle('split','Separate mic file','Requires microphone capture.')}</div><div class="glass box"><h2>Storage & startup</h2><div class=item><div class=fill>Clip folder<small class=clip id=locationText>${esc(c.output||'Recordings')}</small></div><button onclick="post('browse')">Browse</button></div>${toggle('drive','Buffer on disk','Reduces replay memory usage.')}${toggle('desktop','Group desktop recordings')}${toggle('stretch','Stretch to fill')}${toggle('power','Enable capture at startup','When starting with Windows.')}</div></div>`
  }
  if(page==='Clips'){title='Clip library';actions=btn(7,'Discord copy')+btn(3,'Folder','folder');body=`<div class=row style="margin:18px 0"><input class=fill placeholder="Search by game or clip name" id=search oninput=clips()><button onclick="post('refresh')">Refresh</button></div><p>Last 200 clips · Share creates a public Litterbox link for 24 hours after confirmation. <span data-upload></span></p><div id=list></div>`}
  if(page==='Keybinds'){body=`<p style="margin:14px 0">Select a shortcut, then press a key or hold mouse buttons together. Release to set. Esc cancels.</p><div class="grid">${[0,6].map(start=>'<div class="glass box">'+labels.slice(start,start+6).map((l,i)=>'<div class=item>'+l+'<button class=binding id=b'+(i+start)+' onclick="listen('+(i+start)+')">'+esc(k[i+start])+'</button></div>').join('')+'</div>').join('')}</div><p style="margin-top:14px">Mouse chords work in detected games. Try MMB + RMB + LMB. Normal clicks still reach your game.</p>`}
- if(page==='Highlights')body=`<div class="hero glass"><canvas id=silk></canvas><span class=cap>Session kills</span><div class=time data-kills></div><div class=row style="margin-top:16px">${btn(13,'Mark kill','target','primary')}${btn(14,'Reset')}</div></div><div class="grid"><div class="glass box"><h2>Highlights</h2>${toggle('clip','Clip each kill','Nearby kills share a replay with 2 seconds of follow-up.')}${toggle('gsi','Counter-Strike 2','Local game events · <span data-connection></span>')}<p style="margin-top:14px">For Roblox and other games, press ${esc(k[2])} to mark a kill.</p></div><div class="glass box"><h2>Connect CS2</h2><p style="margin:12px 0">Export the config and copy it into your Counter-Strike installation under game\\csgo\\cfg. Enable Counter-Strike 2 here, apply and restart the game. Only your own kill increases count.</p><button onclick="post('gsi')">Export CS2 config</button></div></div>`
- if(page==='Overlay')body=`<div class="glass showcase"><canvas id=silk></canvas><div class="glass hud"><div class="row spread"><b>AFTERFRAME</b><b class=mint data-status></b></div><p style="margin:6px 0">${c.seconds}s target　/　${c.rate} fps　/　Mic ${c.mic?'on':'off'}</p><div class=mint><span data-kills></span> kills　·　<span data-fps></span> capture FPS　·　<span data-latency></span></div></div></div><div class=row>${btn(10,'Toggle HUD','Overlay','primary')}${btn(11,'Next corner')}${btn(12,'Compact / full')}</div><div class="glass box" style="margin-top:18px"><h2>Performance</h2>${toggle('ping','Network latency','TCP round trip to 1.1.1.1 every 5 seconds. Game latency may differ.')}<p style="margin-top:14px">Capture FPS measures encoded frames. Use borderless mode for the click-through overlay.</p></div>`
+ if(page==='Highlights')body=`<div class="hero glass"><span class=cap>Session kills</span><div class=time data-kills></div><div class=row style="margin-top:16px">${btn(13,'Mark kill','target','primary')}${btn(14,'Reset')}</div></div><div class="grid"><div class="glass box"><h2>Highlights</h2>${toggle('clip','Clip each kill','Nearby kills share a replay with 2 seconds of follow-up.')}${toggle('gsi','Counter-Strike 2','Local game events · <span data-connection></span>')}<p style="margin-top:14px">For Roblox and other games, press ${esc(k[2])} to mark a kill.</p></div><div class="glass box"><h2>Connect CS2</h2><p style="margin:12px 0">Export the config and copy it into your Counter-Strike installation under game\\csgo\\cfg. Enable Counter-Strike 2 here, apply and restart the game. Only your own kill increases count.</p><button onclick="post('gsi')">Export CS2 config</button></div></div>`
+ if(page==='Overlay')body=`<div class="glass showcase"><div class="glass hud"><div class="row spread"><b>AFTERFRAME</b><b class=mint data-status></b></div><p style="margin:6px 0">${c.seconds}s target　/　${c.rate} fps　/　Mic ${c.mic?'on':'off'}</p><div class=mint><span data-kills></span> kills　·　<span data-fps></span> capture FPS　·　<span data-latency></span></div></div></div><div class=row>${btn(10,'Toggle HUD','Overlay','primary')}${btn(11,'Next corner')}${btn(12,'Compact / full')}</div><div class="glass box" style="margin-top:18px"><h2>Performance</h2>${toggle('ping','Network latency','TCP round trip to 1.1.1.1 every 5 seconds. Game latency may differ.')}<p style="margin-top:14px">Capture FPS measures encoded frames. Use borderless mode for the click-through overlay.</p></div>`
  if(page==='Capture')body=`<div class=row style="margin:18px 0"><button onclick="preset(720,30,6)">Low impact</button><button onclick="preset(1080,60,20)">Balanced</button><button onclick="preset(1440,60,38)">High detail</button></div><div class=grid><div class="glass box"><h2>Video</h2>${select('size','Resolution (p)',[0,720,1080,1440])}${select('rate','Frame rate',[30,60,90,120,144])}${select('mbps','Bitrate (Mbps)',[6,10,15,20,30,38,50])}${select('seconds','Replay (seconds)',[15,30,60,90,120,300,600,1200])}${toggle('codec','HEVC')}${toggle('cursor','Capture cursor')}</div><div class="glass box"><h2>Audio & startup</h2>${toggle('mic','Microphone')}${toggle('pc','System audio')}${toggle('gameAudio','Game audio only')}${toggle('auto','Auto-start on game detection')}${toggle('startup','Start with Windows')}<p style="margin-top:20px">Open Advanced for microphone devices, separate audio, monitor, storage and custom video sizes.</p></div></div>`
- main.innerHTML='<section><div class="row spread"><h1>'+title+'</h1><div class=row>'+actions+'</div></div>'+body+(!['Studio','Clips'].includes(page)?'<div class="row foot"><button class=primary onclick="apply()">Apply changes</button><small>Restarts capture and clears the replay buffer.</small></div>':'')+'</section>'
- ribbon($('silk'));clips();live()
+ main.innerHTML='<section>'+(page==='Studio'?'':'<div class="row spread"><h1>'+title+'</h1><div class=row>'+actions+'</div></div>')+body+(!['Studio','Clips'].includes(page)?'<div class="row foot"><button class=primary onclick="apply()">Apply changes</button><small>Restarts capture and clears the replay buffer.</small></div>':'')+'</section>'
+ clips();live()
 }
 function preset(size,rate,mbps){Object.assign(draft,{size,rate,mbps,codec:false});render()}
 function apply(){cancel();post('save',0,draft)}

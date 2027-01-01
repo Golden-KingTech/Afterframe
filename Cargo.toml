@@ -1,6 +1,6 @@
 [package]
 name = "Afterframe"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2024"
 description = "A very light instant replay and gameplay recorder for Windows"
 license = "MIT"

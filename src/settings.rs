@@ -2073,7 +2073,7 @@ fn recycle(owner: HWND, wanted: &[PathBuf]) -> std::result::Result<(), String> {
     Ok(())
 }
 
-fn pick_folder(owner: HWND, current: &Path) -> Result<PathBuf> {
+pub fn pick_folder(owner: HWND, current: &Path) -> Result<PathBuf> {
     unsafe {
         let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_ALL)?;
         dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;

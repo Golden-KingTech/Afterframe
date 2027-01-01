@@ -12,6 +12,7 @@ impl HasWindowHandle for Host{
  }
 }
 thread_local!{
+ static PICK:RefCell<Option<PathBuf>>=RefCell::new(None);
  static HOST:Cell<Option<HWND>>=Cell::new(None);
  static VIEW:RefCell<Option<wry::WebView>>=RefCell::new(None);
  static QUEUE:RefCell<Vec<String>>=RefCell::new(vec![]);
@@ -31,9 +32,17 @@ fn state(full:bool){
  let Some(mut data)=APP.with_borrow(|a|{
  let a=a.as_ref()?;let c=&a.config;
  let mut data=json!({"on":a.on,"recording":a.recording,"muted":c.mic_muted,"kills":events::COUNT.get(),"fps":events::FPS.get(),"latency":events::latency(),"game":events::GAME.with_borrow(Clone::clone),"connection":events::status(),"busy":BUSY.load(Ordering::Relaxed)});
- if full{data["config"]=json!({"keys":keys(c).map(|k|k.text.clone()),"seconds":c.replay_seconds,"rate":c.fps,"mbps":c.bitrate_mbps,"mic":c.mic,"pc":c.pc_sound,"auto":c.auto_on_off,"gsi":c.gsi,"ping":c.ping,"clip":c.auto_clip,"size":c.video_size.map_or(0,|x|x.1),"cursor":c.mouse,"codec":c.hevc,"gameAudio":c.game_only,"startup":c.autostart});}
+ if full{data["config"]=json!({"keys":keys(c).map(|k|k.text.clone()),"seconds":c.replay_seconds,"rate":c.fps,"mbps":c.bitrate_mbps,"mic":c.mic,"pc":c.pc_sound,"auto":c.auto_on_off,"gsi":c.gsi,"ping":c.ping,"clip":c.auto_clip,"size":c.video_size.map_or(0,|x|x.1),"cursor":c.mouse,"codec":c.hevc,"gameAudio":c.game_only,"startup":c.autostart,
+ "monitor":c.monitor,"device":c.mic_device,"volume":c.mic_volume,"sound":c.pc_volume,"alerts":c.own_volume,
+ "split":c.mic_file,"drive":c.drive,"desktop":c.desktop_folder,"stretch":c.stretch,"power":c.autostart_on,
+ "output":c.output.to_string_lossy()});}
  Some(data)
  })else{return};
+ if full{
+   PICK.set(None);
+   data["config"]["devices"]=json!(audio::microphones().unwrap_or_default());
+   data["config"]["screens"]=json!(screens::all().into_iter().map(|x|(x.id,x.name)).collect::<Vec<_>>());
+ }
  if let Some(link)=LINK.lock().unwrap().take(){data["link"]=json!(link)}
  send(data)
 }
@@ -72,8 +81,14 @@ fn save(v:&Value)->Outcome<()>{
    updated.push(next);
  }
  for (key,val) in [&mut c.save_key,&mut c.record_key,&mut c.mark_key,&mut c.reset_key,&mut c.overlay_key,&mut c.corner_key,&mut c.detail_key,&mut c.mic_key,&mut c.on_off_key,&mut c.discord_key,&mut c.folder_key,&mut c.settings_key].into_iter().zip(updated){*key=val;}
- for (field,id) in [(&mut c.mic,"mic"),(&mut c.pc_sound,"pc"),(&mut c.auto_on_off,"auto"),(&mut c.gsi,"gsi"),(&mut c.ping,"ping"),(&mut c.auto_clip,"clip"),(&mut c.mouse,"cursor"),(&mut c.hevc,"codec"),(&mut c.game_only,"gameAudio"),(&mut c.autostart,"startup")]{*field=v[id].as_bool().ok_or("Invalid switch")?}
- for (field,id,min,max) in [(&mut c.replay_seconds,"seconds",5,1200),(&mut c.fps,"rate",10,240),(&mut c.bitrate_mbps,"mbps",1,150)]{*field=v[id].as_u64().filter(|n|*n>=min&&*n<=max).ok_or("Check capture values")? as u32;}
+ for (field,id) in [(&mut c.mic,"mic"),(&mut c.pc_sound,"pc"),(&mut c.auto_on_off,"auto"),(&mut c.gsi,"gsi"),(&mut c.ping,"ping"),(&mut c.auto_clip,"clip"),(&mut c.mouse,"cursor"),(&mut c.hevc,"codec"),(&mut c.game_only,"gameAudio"),(&mut c.autostart,"startup"),(&mut c.autostart_on,"power"),(&mut c.mic_file,"split"),(&mut c.drive,"drive"),(&mut c.desktop_folder,"desktop"),(&mut c.stretch,"stretch")]{*field=v[id].as_bool().ok_or("Invalid switch")?}
+ for (field,id,min,max) in [(&mut c.replay_seconds,"seconds",5,1200),(&mut c.fps,"rate",10,240),(&mut c.bitrate_mbps,"mbps",1,150),(&mut c.mic_volume,"volume",0,300),(&mut c.pc_volume,"sound",0,200),(&mut c.own_volume,"alerts",0,100)]{*field=v[id].as_u64().filter(|n|*n>=min&&*n<=max).ok_or("Check capture values")? as u32;}
+ for (field,id) in [(&mut c.monitor,"monitor"),(&mut c.mic_device,"device")]{
+   let val=v[id].as_str().ok_or("Missing device")?;
+   if val.contains(['\r','\n']){return Err("Invalid device".into())}
+   *field=val.into();
+ }
+ if let Some(folder)=PICK.with_borrow(Clone::clone){c.output=folder}
  let height=v["size"].as_u64().ok_or("Missing resolution")? as u32;
  if c.video_size.map_or(0,|x|x.1)!=height{c.video_size=match height{0=>None,720=>Some((1280,720)),1080=>Some((1920,1080)),1440=>Some((2560,1440)),_=>return Err("Invalid size".into())};}
  if APP.with_borrow(|a|a.as_ref().unwrap().recording){return Err("Stop recording before applying changes".into())}
@@ -92,13 +107,19 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "refresh"=>library(),
  "listen"=>listening(id==1),
  "save"=>save(&v["data"])?,
- "advanced"=>{listening(false);let _=ShowWindow(h,SW_HIDE);advanced();}
+ "browse"=>{
+  let current=APP.with_borrow(|a|a.as_ref().unwrap().config.output.clone());
+  if let Ok(path)=settings::pick_folder(h,&current){
+   send(json!({"picked":path.to_string_lossy()}));
+   PICK.set(Some(path));
+  }
+ }
  "gsi"=>events::export().map_err(|e|e.to_string())?,
  "play"|"share"=>{
   let p=FILES.with_borrow(|a|a.get(id).cloned()).ok_or("Refresh clips")?;
   if !p.is_file()||p.is_symlink()||p.parent().is_some_and(Path::is_symlink){return Err("Clip unavailable".into())}
   if v["cmd"]=="play"{open(&p)}
-  else if !BUSY.load(Ordering::Relaxed)&&MessageBoxW(Some(h),&HSTRING::from(format!("Upload {} to Litterbox? Anyone with the link can view or copy the entire clip, including audio. The link expires in 24 hours.",p.file_name().unwrap().to_string_lossy())),w!("Share this clip?"),MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES{
+  else if !BUSY.load(Ordering::Relaxed){
     BUSY.store(true,Ordering::Relaxed);
     std::thread::spawn(move||{*LINK.lock().unwrap()=Some(upload(p).unwrap_or_else(|e|e));BUSY.store(false,Ordering::Relaxed);});
   }
@@ -119,6 +140,8 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
 const IPC:u32=WM_APP+77;
 extern "system" fn proc(h:HWND,m:u32,w:WPARAM,l:LPARAM)->LRESULT{
  unsafe{match m{
+ WM_NCCALCSIZE if w.0!=0=>return LRESULT(0),
+ WM_NCACTIVATE=>return DefWindowProcW(h,m,w,LPARAM(-1)),
  WM_TIMER if w.0==79=>{if IsWindowVisible(h).as_bool()&&!IsIconic(h).as_bool(){state(false)}}
  WM_CLOSE=>{listening(false);let _=ShowWindow(h,SW_HIDE);}
  WM_ACTIVATE if w.0&65535==0=>listening(false),
@@ -138,7 +161,10 @@ pub fn show()->Outcome<()>{
  let (a,b)=((1180*scale/96).min(x-40),(760*scale/96).min(y-80));
  let h=CreateWindowExW(WS_EX_APPWINDOW,class,w!("Afterframe Studio"),WS_POPUP|WS_CLIPCHILDREN|WS_MINIMIZEBOX|WS_MAXIMIZEBOX,(x-a)/2,(y-b)/2,a,b,None,None,Some(inst),None).map_err(|e|e.to_string())?;
  let glass=glass::enable(h);
- let html=include_str!("../ui/index.html").replace("/*INTRO*/",&format!("window.intro={};",INTRO.replace(false)));
+ let html=include_str!("../ui/index.html")
+ .replace(r#"<link rel="stylesheet" href="lens.css">"#,concat!("<style>",include_str!("../ui/lens.css"),"</style>"))
+ .replace(r#"<link rel="stylesheet" href="glass.css">"#,concat!("<style>",include_str!("../ui/glass.css"),"</style>"))
+ .replace("/*INTRO*/",&format!("window.intro={};",INTRO.replace(false)));
  let addr=h.0 as usize;
  let mut context=wry::WebContext::new(std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("Afterframe/WebView")));
  let web=wry::WebViewBuilder::new_with_web_context(&mut context).with_transparent(glass).with_html(html)
