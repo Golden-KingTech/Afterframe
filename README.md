@@ -55,3 +55,13 @@ Check title bar dragging, resize, minimize, maximize, restore and close. Switch 
 
 Select Actions. Open the Afterframe Windows run and download Afterframe-Windows-x64 from Artifacts. Extract it to get Afterframe.exe. Only a completed build produces an artifact. The executable is unsigned.
 
+
+## Clip editor in 1.4
+
+Select the pencil on any active clip, choose Edit clip in the player, or choose Edit first when sharing. Use Ctrl+K to find controls and Alt+1 through Alt+7 to change pages.
+
+- Trim with the timeline handles, enter exact seconds, or press I and O at the playhead. Space previews the selection. Undo and redo work before export.
+- Crop by dragging the frame or its corners. Presets include landscape, vertical, portrait and square. The shaded region is discarded.
+- Audio controls the embedded mix. The volume slider goes from mute to 200%. Preview gain stops at 100%. Fades are measured in seconds. External microphone and game tracks remain untouched.
+- Size sets the short side, frame rate, bitrate ceiling and maximum decimal MB. Zero MB disables the cap. The estimate includes an audio allowance. A capped export retries at a lower bitrate if needed and reports failure if it cannot meet the limit. Lowering the frame rate reduces motion detail. A higher frame rate cannot create missing source frames.
+- Export uses Windows Media Foundation and saves a separate H.264 MP4 beside the original. Supported audio is mono or stereo AAC output. Close other intensive applications when exporting long recordings. Review the copy before confirming a public upload.

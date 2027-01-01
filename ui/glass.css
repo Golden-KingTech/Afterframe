@@ -190,3 +190,10 @@ button.swatch:not(.plain){width:23px;height:23px;padding:0}
 #editMessage{display:block;margin-top:4px}
 #cutter #exportBtn{padding:13px 22px}
 @media(max-width:800px){#editWork{grid-template-columns:1fr;padding:12px}#editStage{height:33vh}#inspector{max-height:none}#editLeft small{font-size:11px}.cutFoot{position:sticky;bottom:0;background:#0b1831f5}.cutFoot .fill{min-width:180px}}
+#helpBtn{margin-right:16px;padding:7px 14px;border-radius:25px;font-size:13px}
+#helpBtn kbd{font-size:11px}
+#guide{width:min(630px,94vw);max-width:94vw;max-height:85vh;overflow:auto}
+#findHelp{width:100%;margin:14px 0}
+#answers button{display:block;text-align:left;width:100%;margin:7px 0;white-space:normal;color:#9ef9e5}
+#answers small{display:block;margin-top:5px;font-size:13px}
+@media(max-width:700px){#helpBtn kbd{display:none}#helpBtn{margin-right:6px;padding:7px 9px}}
