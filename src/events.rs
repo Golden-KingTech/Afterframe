@@ -16,6 +16,7 @@ thread_local!{
  pub static COUNT:Cell<u32>=Cell::new(0);
  pub static FPS:Cell<u32>=Cell::new(0);
  pub static GAME:RefCell<String>=RefCell::new(String::new());
+ static RECENT:Cell<Option<Game>>=Cell::new(None);
  static LAST:Cell<Instant>=Cell::new(Instant::now());
  static BUTTONS:RefCell<Vec<(usize,u32,u32)>>=RefCell::new(vec![]);
  static HELD:Cell<(u32,u32)>=Cell::new((0,0));
@@ -61,8 +62,10 @@ pub fn tick(_:HWND){
  let elapsed=LAST.replace(Instant::now()).elapsed().as_secs_f64();
  FPS.set((FRAMES.swap(0,Ordering::Relaxed) as f64/elapsed.max(0.01)).round() as u32);
  if let Some(g)=game::current(){
+   RECENT.set(Some(g));
    GAME.set(g.name().unwrap_or_default());
- }else if GAME.with_borrow(|s|!s.is_empty()) && !APP.with_borrow(|a|a.as_ref().is_some_and(|a|a.game.is_some_and(|g|g.is_running()))){
+ }else if GAME.with_borrow(|s|!s.is_empty()) && !RECENT.get().is_some_and(|g|g.is_running()){
+   RECENT.set(None);
    GAME.set(String::new());
  }
  let n=PENDING.swap(0,Ordering::Relaxed);

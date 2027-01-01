@@ -614,6 +614,7 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
         WM_TIMER if wparam.0==73=>events::clip(window),
         WM_TIMER => watch(window),
         WM_NOTICE => {
+            studio::refresh_library();
             let notice = unsafe { Box::from_raw(lparam.0 as *mut Notice) };
             APP.with_borrow_mut(|a| {
                 if let Some(a) = a {

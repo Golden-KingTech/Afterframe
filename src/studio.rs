@@ -87,15 +87,16 @@ fn listening(on:bool){
 fn handle(h:HWND,v:Value)->Outcome<()>{
  let id=v["id"].as_u64().unwrap_or(999) as usize;
  unsafe{match v["cmd"].as_str().unwrap_or(""){
+ "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
  "listen"=>listening(id==1),
  "save"=>save(&v["data"])?,
- "advanced"=>{let _=ShowWindow(h,SW_HIDE);advanced();}
+ "advanced"=>{listening(false);let _=ShowWindow(h,SW_HIDE);advanced();}
  "gsi"=>events::export().map_err(|e|e.to_string())?,
  "play"|"share"=>{
   let p=FILES.with_borrow(|a|a.get(id).cloned()).ok_or("Refresh clips")?;
-  if !p.is_file()||p.is_symlink(){return Err("Clip unavailable".into())}
+  if !p.is_file()||p.is_symlink()||p.parent().is_some_and(Path::is_symlink){return Err("Clip unavailable".into())}
   if v["cmd"]=="play"{open(&p)}
   else if !BUSY.load(Ordering::Relaxed)&&MessageBoxW(Some(h),&HSTRING::from(format!("Upload {} to Litterbox? Anyone with the link can view or copy the entire clip, including audio. The link expires in 24 hours.",p.file_name().unwrap().to_string_lossy())),w!("Share this clip?"),MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2)==IDYES{
     BUSY.store(true,Ordering::Relaxed);
@@ -103,7 +104,7 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
   }
  }
  "hide"=>{listening(false);let _=ShowWindow(h,SW_HIDE);}
- "min"=>{let _=ShowWindow(h,SW_MINIMIZE);}
+ "min"=>{listening(false);let _=ShowWindow(h,SW_MINIMIZE);}
  "max"=>{let _=ShowWindow(h,if IsZoomed(h).as_bool(){SW_RESTORE}else{SW_MAXIMIZE});}
  "drag"=>{let _=PostMessageW(Some(h),WM_NCLBUTTONDOWN,WPARAM(HTCAPTION as usize),LPARAM(0));}
  "action" if matches!(id,SAVE|RECORD|MIC|FOLDER|MARK|RESET|OVERLAY|CORNER|DETAIL|ON_OFF|SMALL|QUIT)=>{
@@ -154,3 +155,5 @@ pub fn show()->Outcome<()>{
  }
 }
 pub fn visible()->bool{HOST.get().is_some_and(|h|unsafe{IsWindowVisible(h).as_bool()})}
+
+pub fn refresh_library(){if visible(){send(json!({"refresh":true}))}}

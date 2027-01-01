@@ -33,11 +33,11 @@ const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),ta
 function water(t){
  const el=$('water'),w=el.width=innerWidth*1.5,h=el.height=innerHeight*1.5,c=el.getContext('2d'),scale=Math.min(w,h)/345
  c.translate(w/2,h/2-12*scale);c.scale(scale,scale)
- const u=smooth(t/2.3),q=smooth((t-1.05)/1.45),fade=smooth((t-2.2)/.7)
+ const u=smooth(t/2.7),q=smooth((t-.7)/1.08),fade=smooth((t-2.55)/.55)
  c.globalAlpha=clamp((t+.1)*3)
  for(let j=0;j<2;j++){
- const sign=j?1:-1,poly=j?F:A,base=j?'#af94ff':'#61ffdf',cx=sign*(1-u)*200,cy=sign*Math.sin(u*tau)*32
- const grad=c.createLinearGradient(-30,-40,28,39);['#edffff',base,j?'#716be1':'#189cab',base,'#efffff'].forEach((color,i)=>grad.addColorStop(i/4,color))
+ const sign=j?1:-1,poly=j?F:A,base=j?'#af94ff':'#61ffdf',cx=sign*(1-u)*200,cy=sign*Math.sin(u*tau)*22
+ const grad=c.createLinearGradient(cx-24,cy-30,cx+28,cy+30);['#edffff',base,j?'#716be1':'#189cab',base,'#efffff'].forEach((color,i)=>grad.addColorStop(i/4,color))
  c.globalCompositeOperation='screen'
  for(let i=0;i<42;i++){
  let f=i/41,amp=(1-q)*(4+11*Math.sin(f*3)),y=cy+(f-.5)*24*(1-q)
@@ -46,7 +46,7 @@ function water(t){
  }
  c.globalAlpha=smooth(t*3);c.beginPath()
  for(let i=0;i<poly.length;i++)for(let k=0;k<24;k++){
- let f=k/24,a=poly[i],b=poly[(i+1)%poly.length],r=(i+f)/poly.length*tau,rad=18+Math.sin(r*3+t*6)*3+Math.sin(r*5-t*4)*2,x=a[0]+(b[0]-a[0])*f-50,y=a[1]+(b[1]-a[1])*f-50
+ let f=k/24,a=poly[i],b=poly[(i+1)%poly.length],r=2.45+(i+f)/poly.length*tau,rad=18+Math.sin(r*3+t*6)*3+Math.sin(r*5-t*4)*2,x=a[0]+(b[0]-a[0])*f-50,y=a[1]+(b[1]-a[1])*f-50
  c.lineTo(cx+q*x+(1-q)*(Math.cos(r)*rad*1.55+Math.sin(2*r+5*t)*5),cy+q*y+(1-q)*Math.sin(r)*rad)
  }
  c.closePath();c.shadowBlur=18*(1-q);c.shadowColor=base;c.fillStyle=grad;c.fill();c.shadowBlur=0;c.strokeStyle='#ffffff8a';c.lineWidth=.55;c.stroke()
@@ -80,8 +80,8 @@ function live(){
 }
 window.receive=v=>{
  Object.assign(s,v)
- if(v.config){draft=structuredClone(v.config);render()}
- if(v.files)clips()
+ if(v.config){draft=structuredClone(v.config);render();post('painted')}
+ if(v.files)clips();if(v.refresh)post("refresh")
  if(v.error)notice(v.error)
  if(v.link){if(v.link.startsWith('https://litter.catbox.moe/')){
  let el=$('toast');clearTimeout(timeout);el.hidden=false;el.innerHTML='24-hour link　<input readonly size=40> <button onclick="this.parentNode.hidden=true">Done</button>';let i=el.querySelector('input');i.value=v.link;i.select();document.execCommand('copy')
@@ -101,9 +101,9 @@ function render(){
  document.querySelector('nav').innerHTML=pages.map(n=>'<button class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
  let c=draft,k=c.keys,body='',title=page,actions='<span class="pill mint"><i class=dot></i><span data-status></span></span>'
  if(page==='Studio'){
- title='Capture studio';actions='<span class="pill clip" style="max-width:45%">'+icon('game')+'<span data-game class=clip></span></span>'+btn(3,'','folder')
+ title='Capture studio';actions='<span class="pill clip" style="max-width:26vw">'+icon('game')+'<span data-game class=clip></span></span>'+btn(3,'','folder')
  body=`<div class="hero glass"><canvas id=silk></canvas><div class="row mint"><i class=dot></i><b data-status></b></div><div class=time>${String(Math.floor(c.seconds/60)).padStart(2,'0')}:${String(c.seconds%60).padStart(2,'0')}</div><p>Replay length　 ·　 ${c.size?c.size+'p':'Native'} / ${c.rate} FPS　 ·　 ${c.codec?'HEVC':'H.264'}</p>
- <div class=row style="margin-top:23px">${btn(1,'Save replay <kbd>'+esc(k[0])+'</kbd>','save','primary')}${btn(2,'<span data-rec></span>','Capture')}${btn(9,'','mic')}</div></div>
+ <div class=row style="margin-top:23px">${btn(1,'Save replay <kbd>'+esc(k[0])+'</kbd>','save','primary')}${btn(2,'<span data-rec></span>','Capture')}${btn(9,c.mic?'<span data-mic></span>':'Mic off','mic')}</div></div>
  <div class="glass metrics">${metric('fps','Capture FPS','fps')}${metric('signal','Network RTT','latency')}${metric('target','Session kills','kills')}<div>${btn(13,'Mark kill','target')}</div></div>
  <div class="row spread"><h2>Recent clips</h2><button class=plain onclick="go('Clips')">View library　→</button></div><div id=list></div>`
  }
@@ -146,7 +146,7 @@ $('skip').onclick=finish
 function frame(now){
  if(done)return
  let t=(now-startTime)/1000
- if(t<10){$('load').querySelector('i').style.width=t*10+'%';water(-.05);let c=$("water").getContext("2d");c.clearRect(-600,-600,1200,1200);c.globalAlpha=1;c.fillStyle='#92f5e4';for(let i=0;i<3;i++){c.beginPath();c.arc(i*14-14,10*Math.sin(t*3+i),4,0,tau);c.fill()}}
+ if(t<10){$('load').querySelector('i').style.width=t*10+'%';let el=$("water");if(el.width!==innerWidth||el.height!==innerHeight){el.width=innerWidth;el.height=innerHeight}let c=el.getContext("2d");c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,innerWidth,innerHeight);c.translate(innerWidth/2,innerHeight/2);c.globalAlpha=1;c.fillStyle='#92f5e4';for(let i=0;i<3;i++){c.beginPath();c.arc(i*14-14,10*Math.sin(t*3+i),4,0,tau);c.fill()}}
  else{$('load').hidden=true;water(t-10)}
  if(t>13.7)finish();else requestAnimationFrame(frame)
 }

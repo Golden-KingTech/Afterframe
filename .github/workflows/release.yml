@@ -32,12 +32,29 @@ jobs:
           New-Item -ItemType Directory -Path dist | Out-Null
           Copy-Item target/x86_64-pc-windows-msvc/release/Afterframe.exe dist/
           Copy-Item LICENSE dist/LICENSE.txt
+          Copy-Item README.md dist/Guide.md
           (Get-FileHash dist/Afterframe.exe -Algorithm SHA256).Hash | Set-Content dist/SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
           name: Afterframe-Windows-x64
           path: dist/
           if-no-files-found: error
+      - name: Launch desktop in standby and verify WebView2 IPC
+        shell: pwsh
+        run: |
+          $recorder = Start-Process dist/Afterframe.exe -ArgumentList off -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            Start-Process dist/Afterframe.exe
+            for ($i=0; $i -lt 35; $i++) {
+              Start-Sleep -Seconds 1
+              if (Select-String -Path dist/log.txt -SimpleMatch 'Studio dashboard rendered' -Quiet) { break }
+            }
+            Get-Content dist/log.txt
+            if ($i -eq 35 -or $recorder.HasExited) { throw 'Studio failed to render' }
+          } finally {
+            if (!$recorder.HasExited) { Stop-Process -Id $recorder.Id }
+          }
       - name: Check shortcut persistence and overlay placement
         run: |
           cargo test --locked overlay_bindings_roundtrip_and_avoid_legacy_keys

@@ -4,13 +4,29 @@
 
 Windows x64 instant replay and gameplay recorder derived from [Crust 1.0.4](https://github.com/kleo6647/Crust/tree/893dc9cc5cf081ff23606fd74ff098db513770cc) by kleo6647. MIT license included. This is an independent source build. Upstream releases do not contain the changes here.
 
+## Start here
+
+Extract to a writable folder and open Afterframe.exe. The unsigned x64 build needs Edge WebView2. Enable Windows 11 transparency for acrylic. If WebView2 fails to initialize, native advanced settings remain available. The splash waits ten seconds before the fluid logo animation. Esc skips it. Close hides the dashboard to the tray. Quit app stops capture.
+
+Try Capture → Low impact for 720p at 30 fps. Review system audio and microphone before capturing. Applying settings discards the current replay buffer. Existing clips are preserved. The capture engine records the monitor, including other apps. Game detection does not isolate the picture. The game-only option applies to audio.
+
+Mouse bindings work in recognized foreground games. Select an action, hold one or more of left, middle, right, X1 and X2 together, then release. Add Ctrl, Alt or Shift if desired. Chords are sampled every 16 ms and may miss very quick taps. Single clicks still reach the game. Automatic detection uses window titles and executable names, including windowed Roblox and CS2. Unknown fullscreen apps can be mistaken for games.
+
+## Highlights and sharing
+
+In Highlights, export the CS2 config, copy it into the game's game/csgo/cfg directory and enable Counter-Strike 2. Apply and restart CS2. The loopback listener uses port 37941 and a local token. Keep the config and token private. Only increases in your own reported match kills count after the first sample. Use the manual shortcut in Roblox and games without integration. Reset when starting another session. Clip each kill is optional and waits two seconds after the final mark in a burst.
+
+Clips displays up to 200 MP4s. Play uses the Windows default player. Share asks before uploading the selected file to Litterbox for a public 24-hour link. Anyone with the link can copy it. Review video, voices and personal information before uploading. No account or automatic uploads. Service availability varies. Files over 1 GB need a smaller copy. Keep the app running while uploading.
+
+Overlay displays measured encoding FPS. Network RTT is an optional TCP connection to 1.1.1.1 port 443 every five seconds. Neither measurement comes from a game's internal counters.
+
 ## Build on Windows
 
-Extract the entire archive first. Install current stable [Rust via rustup](https://rustup.rs/), then double-click **Build.cmd**. It adds the Windows GNU LLVM target, fetches the locked dependencies and builds **dist/Afterframe.exe**. Keep it in its own writable folder. The build uses Rust's bundled linker. No automatic updates are enabled. To run the Rust tests, open a terminal in the project after the target is installed and run `cargo test --locked`.
+Extract the entire archive first. Install Visual Studio C++ Build Tools with a Windows SDK and current stable [Rust via rustup](https://rustup.rs/), then double-click **Build.cmd**. It adds the Windows MSVC target, fetches the locked dependencies and builds **dist/Afterframe.exe**. Keep it in its own writable folder. The build uses Microsoft's linker. No automatic updates are enabled. To run the Rust tests, open a terminal in the project after the target is installed and run `cargo test --locked`.
 
 ## Controls
 
-Open **Settings → Hotkeys**, click a shortcut, press the replacement combination, then save. Esc cancels key capture. Global binds pause while settings has focus. Close settings or switch to the game to test. Duplicate assignments and keys held by other apps trigger warnings. A single unmodified key may become unavailable to other apps.
+Open **Keybinds**, click a shortcut, press the replacement combination, then save. Esc cancels key capture. Keyboard shortcuts pause while listening. Close settings or switch to the game to test. Duplicate assignments and keys held by other apps trigger warnings. A single unmodified key may become unavailable to other apps.
 
 | Default | Action |
 |---|---|
@@ -23,7 +39,9 @@ Open **Settings → Hotkeys**, click a shortcut, press the replacement combinati
 | Ctrl+Shift+F4 | Move clockwise between primary display corners |
 | Ctrl+Shift+F3 | Switch compact and expanded overlay |
 | Ctrl+Shift+F2 | Open recordings folder |
-| Ctrl+Shift+F1 | Open settings |
+| Ctrl+Shift+F1 | Open dashboard |
+| Ctrl+Shift+F11 | Mark a kill |
+| Ctrl+Shift+F12 | Reset session kills |
 
 The overlay starts hidden. Moving or changing the layout also opens it. Position and layout are session preferences. Bindings persist in the configuration file. The full view lists configured shortcuts even when recording or microphone controls are inactive. FPS and replay length are configured targets. Use a borderless or windowed game. Exclusive fullscreen can cover the display. Capture exclusion is best effort. Verify with a short test clip. Windows 11 transparency enables the glass backdrop. Other configurations use solid panels.
 
@@ -35,6 +53,3 @@ Check title bar dragging, resize, minimize, maximize, restore and close. Switch 
 
 Select Actions. Open the Afterframe Windows run and download Afterframe-Windows-x64 from Artifacts. Extract it to get Afterframe.exe. Only a completed build produces an artifact. The executable is unsigned.
 
-## Blood component
-
-The shortcut policy is in policy/main.blood. To regenerate it with the experimental Blood toolchain installed, run ./policy/Generate.ps1 in PowerShell, then build as usual. The script tests the policy, checks the ten pairs and writes defaults.in. Rust includes that table at compile time. A manually prepared fallback table is included so a regular build needs no Blood compiler. The Windows capture engine, UI and overlay are Rust. The Blood shortcut policy workflow tests the generator on Linux and compares the result to the checked-in table.
