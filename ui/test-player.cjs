@@ -46,10 +46,10 @@ const code=String.raw`
    go('Overlay');document.querySelector('.toolbar .primary').click()
    go('Advanced')
    $('checkUpdate').click()
-   await wait(()=>$('installUpdate'),'release available')
+   await wait(()=>$('installUpdate')&&!$('installUpdate').disabled,'release available')
    $('installUpdate').click()
-   await wait(()=>s.updater.phase==='error','waiting for restart')
-   throw Error(s.updater.error)
+   await wait(()=>s.updater.phase==='error'||s.error,'waiting for restart '+s.updater.phase)
+   throw Error(s.updater.error||s.error)
  }catch(e){post('probe',0,'FAIL '+e.message)}
 })()
 `

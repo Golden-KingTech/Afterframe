@@ -169,15 +169,25 @@ function updatePanel(){
  panel.dataset.state=key
  const status={idle:'Checks automatically at startup and daily.',checking:'Checking GitHub…',current:'You’re up to date.',available:'Afterframe '+u.version+' is available.',downloading:'Downloading '+u.percent+'%',verifying:'Verifying SHA-256…',ready:'Verified. Restarting shortly…',installing:'Installing…',error:u.error}
  const locked=s.recording||s.busy
- panel.innerHTML='<div class="row spread"><div><small class="cap">Afterframe '+esc(u.current)+'</small><h2>App updates</h2></div><button id="checkUpdate" '+(busy?'disabled':'')+' onclick="post(\'checkUpdates\')">Check for updates</button></div>'+
+ panel.innerHTML='<div class="row spread"><div><small class="cap">Afterframe '+esc(u.current)+'</small><h2>App updates</h2></div><button id="checkUpdate" '+(busy?'disabled':'')+' onclick="checkRelease()">Check for updates</button></div>'+
  '<div role=status>'+esc(status[u.phase]||'')+'</div>'+
  (u.version?'<div class="releaseNotes"><strong>What’s new in '+esc(u.version)+'</strong><ul>'+(u.changes||[]).map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul></div>':'')+
  (available?'<button id="installUpdate" class=primary '+(locked?'disabled':'')+' onclick="installRelease()">Update &amp; restart · '+(u.bytes/1048576).toFixed(1)+' MB</button><small>'+(locked?'Finish your recording or upload first.':'Save any replay you want to keep before restarting. Saved clips and settings stay in place.')+'</small>':'')+
  (busy&&u.phase!=='checking'?'<progress aria-label="Update download" max=100 value="'+Number(u.percent)+'"></progress>':'')
 }
+function checkRelease(){
+ if(!native)return notice('Checks are available in the Windows app.')
+ $('installUpdate')?.remove()
+ $('checkUpdate').disabled=true
+ $('updater').dataset.state=''
+ post('checkUpdates')
+}
 function installRelease(){
  if(cut.open||job||$('theater').open)return notice('Finish editing or playing your clip first.')
  if(JSON.stringify(draft)!==JSON.stringify(s.config))return notice('Apply your settings or reopen Studio before updating.')
+ $('installUpdate').disabled=true
+ $('checkUpdate').disabled=true
+ $('updater').dataset.state=''
  post('installUpdate',0,s.updater.version)
 }
 function live(){
