@@ -110,7 +110,7 @@ function live(){
 }
 window.receive=v=>{
  if(v.pause){$("player").pause();document.querySelectorAll("#list video").forEach(v=>v.pause())}
- if(v.hud)Object.assign(hud,v.hud)
+ if(v.hud){Object.assign(hud,v.hud);if(!v.config)notice("HUD preferences applied")}
  if(v.prefs)Object.assign(prefs,v.prefs)
  if(v.notice)notice(v.notice)
  if(v.files)v.files.forEach((f,i)=>{f.key??=String(i);f.bytes??=f.mb*1000000})
@@ -248,7 +248,7 @@ let hud={corner:0,scale:100,opacity:90,margin:20,accent:0,full:false,show:false,
 function hudControls(){
  let check=(k,t)=>`<label class=item>${t}<input type=checkbox ${hud[k]?'checked':''} onchange="hud.${k}=this.checked;drawHud()"></label>`
  let range=(k,t,min,max)=>`<label class=item>${t}<input type=range min=${min} max=${max} value=${hud[k]} oninput="hud.${k}=+this.value;this.nextElementSibling.textContent=this.value;drawHud()"><output>${hud[k]}</output></label>`
- return `<div class="showcase glass hudScene"><div id=hudSample></div></div><div class="row toolbar"><button class=primary onclick="post('hud',0,hud);notice('HUD preferences applied')">Apply HUD</button>${btn(10,'Show / hide','Overlay')}<small>HUD changes keep your replay buffer.</small></div>
+ return `<div class="showcase glass hudScene"><div id=hudSample></div></div><div class="row toolbar"><button class=primary onclick="post('hud',0,hud)">Apply HUD</button>${btn(10,'Show / hide','Overlay')}<small>HUD changes keep your replay buffer.</small></div>
  <div class="grid hudConfig"><div class="glass box"><h2>Appearance</h2>
  <div class=item>Position<select onchange="hud.corner=+this.value;drawHud()">${['Top right','Bottom right','Bottom left','Top left'].map((x,i)=>`<option value=${i} ${hud.corner===i?'selected':''}>${x}</option>`).join('')}</select></div>
  <div class=item>Accent<div class=row>${colors.map((x,i)=>`<button class=swatch title="Color ${i+1}" style="background:${x}" onclick="hud.accent=${i};drawHud()"></button>`).join('')}</div></div>

@@ -24,6 +24,35 @@ jobs:
           restore-keys: windows-rust-v1-
       - run: cargo check --locked
       - run: cargo test --locked liquid_
+      - name: Verify local thumbnails, playback, seeking and restore
+        shell: pwsh
+        run: |
+          npm install --ignore-scripts --no-save @ffmpeg-installer/ffmpeg@1.1.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $ffmpeg = node -p "require('@ffmpeg-installer/ffmpeg').path"
+          New-Item -Force -ItemType Directory smoke/Recordings
+          & $ffmpeg -loglevel error -f lavfi -i testsrc2=size=960x540:rate=30 -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p smoke/Recordings/Fixture.mp4
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node ui/test-player.cjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Move-Item -Force ui/index.html.original ui/index.html
+          Move-Item -Force src/studio.rs.original src/studio.rs
+          git diff --exit-code -- src/studio.rs ui/index.html
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target/x86_64-pc-windows-msvc/debug/Afterframe.exe smoke/
+          $probe = Start-Process smoke/Afterframe.exe -ArgumentList off -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            Start-Process smoke/Afterframe.exe
+            $null = $probe.WaitForExit(65000)
+            Get-Content smoke/log.txt
+            if (!(Select-String -Path smoke/log.txt -SimpleMatch 'PASS thumbnail playback seek trash restore' -Quiet)) { throw "Media check failed" }
+            if (!(Test-Path smoke/Recordings/Fixture.mp4)) { throw "Restore failed" }
+          } finally {
+            if (!$probe.HasExited) { Stop-Process -Id $probe.Id }
+          }
       - name: Build native Windows recorder
         run: cargo build --release --locked
       - name: Stage portable files
@@ -43,13 +72,6 @@ jobs:
       - name: Launch desktop in standby and verify WebView2 IPC
         shell: pwsh
         run: |
-          npm install --ignore-scripts --no-save playwright-core@1.56.1 @ffmpeg-installer/ffmpeg@1.1.0
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $ffmpeg = node -p "require('@ffmpeg-installer/ffmpeg').path"
-          New-Item -ItemType Directory dist/Recordings
-          & $ffmpeg -loglevel error -f lavfi -i testsrc2=size=960x540:rate=30 -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p dist/Recordings/Fixture.mp4
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9239'
           $recorder = Start-Process dist/Afterframe.exe -ArgumentList off -PassThru
           try {
             Start-Sleep -Seconds 3
@@ -60,8 +82,6 @@ jobs:
             }
             Get-Content dist/log.txt
             if ($i -eq 35 -or $recorder.HasExited) { throw 'Studio failed to render' }
-            node ui/test-player.cjs
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
           } finally {
             if (!$recorder.HasExited) { Stop-Process -Id $recorder.Id }
           }

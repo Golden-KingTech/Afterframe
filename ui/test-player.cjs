@@ -1,29 +1,33 @@
-const {chromium}=require('playwright-core'),fs=require('fs')
+// Instrument an isolated CI checkout for a debug-only run. The release uses the untouched UI.
+const fs=require('fs')
+const code=String.raw`
 ;(async()=>{
- const browser=await chromium.connectOverCDP('http://127.0.0.1:9239')
- const page=browser.contexts()[0].pages().find(p=>p.url().startsWith('about:'))||browser.contexts()[0].pages()[0]
- console.log('WebView',await page.title())
- page.on('console',msg=>console.log(msg.text()))
- page.on('pageerror',err=>console.error(err))
- page.setDefaultTimeout(12000)
- await page.evaluate(()=>{finish();go('Clips')})
- await page.waitForSelector('#list .thumb')
- await page.locator('#list .thumb').first().click()
+ const wait=async (fn,label)=>{
+   for(let i=0;i<100;i++){if(fn())return;await new Promise(r=>setTimeout(r,100))}
+   const v=$('player')
+   throw Error([label,v.readyState,v.networkState,v.currentSrc,v.error?.message,s.files.length,$('toast').textContent].join(' | '))
+ }
  try{
-  await page.waitForFunction(()=>document.getElementById('player').readyState>=2)
-  await page.evaluate(()=>{let v=document.getElementById('player');v.pause();v.currentTime=7})
-  await page.waitForFunction(()=>{let v=document.getElementById('player');return !v.seeking&&v.currentTime>=6.95})
- }catch(e){console.error(await page.evaluate(()=>{let v=document.getElementById('player');return [v.currentSrc,v.error?.message,v.networkState,v.readyState]}));throw e}
- console.log('Native preview decoded and seek complete')
- await page.click('#remove')
- await page.waitForFunction(()=>document.querySelectorAll('#list .thumb').length===0)
- await page.getByRole('button',{name:'Trash',exact:true}).click()
- await page.click('#list .move')
- await page.waitForFunction(()=>document.querySelectorAll('#list .thumb').length===0)
- if(!fs.existsSync('dist/Recordings/Fixture.mp4'))throw Error('Restore failed')
- console.log('Restored fixture')
- await page.evaluate(()=>go('Overlay'))
- await page.click('.toolbar .primary')
- await page.waitForFunction(()=>!!document.getElementById('hudSample'))
- await browser.close()
-})().catch(e=>{console.error(e);process.exit(1)})
+   await wait(()=>s.files.length===1,'fixture missing')
+   finish();go('Clips')
+   await wait(()=>document.querySelector('.thumb video')?.readyState>=2,'thumbnail')
+   document.querySelector('.thumb').click()
+   const v=$('player')
+   await wait(()=>v.readyState>=2,'player')
+   v.pause();v.currentTime=7
+   await wait(()=>!v.seeking&&v.currentTime>=6.95,'seek')
+   $('remove').click()
+   await wait(()=>s.files.length===1&&s.files[0].trash,'trash')
+   category='Trash';clips()
+   document.querySelector('#list .move').click()
+   await wait(()=>s.files.length===1&&!s.files[0].trash,'restore')
+   go('Overlay');document.querySelector('.toolbar .primary').click()
+   post('probe',0,'PASS thumbnail playback seek trash restore')
+ }catch(e){post('probe',0,'FAIL '+e.message)}
+})()
+`
+const file='ui/index.html',rust='src/studio.rs'
+if(process.env.GITHUB_ACTIONS!=='true')throw Error('CI only')
+fs.copyFileSync(file,file+'.original');fs.copyFileSync(rust,rust+'.original')
+fs.writeFileSync(file,fs.readFileSync(file,'utf8').replace('</script>',code+'</script>'))
+fs.writeFileSync(rust,fs.readFileSync(rust,'utf8').replace(' "painted"=>',' "probe"=>{log(v["data"].as_str().unwrap());command(WINDOW.get(),QUIT);},\n "painted"=>'))
