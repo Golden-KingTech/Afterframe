@@ -1,5 +1,6 @@
 //! Non-activating, click-through status panel, owned by the tray thread.
 use crate::events;
+use serde_json::{Value,json};
 use crate::{APP, CORNER, DETAIL, OVERLAY};
 use std::cell::{Cell,RefCell};
 use windows::core::{w, Result};
@@ -17,9 +18,38 @@ struct Panel {
 thread_local! {
     static HANDLE: Cell<Option<HWND>> = const { Cell::new(None) };
     static CORNER_INDEX: Cell<usize> = const { Cell::new(0) };
-    static FULL: Cell<bool> = const { Cell::new(true) };
+    static FULL: Cell<bool> = const { Cell::new(false) };
+    static PREF:RefCell<Value>=RefCell::new(Value::Null);
     static PANEL: RefCell<Panel> = RefCell::new(Panel::default());
 }
+
+fn file()->std::path::PathBuf{crate::app_folder().join("overlay.json")}
+fn options(v:&Value)->Value{
+ let num=|k:&str,d:u64,lo:u64,hi:u64|v[k].as_u64().unwrap_or(d).clamp(lo,hi);
+ let flag=|k:&str,d|v[k].as_bool().unwrap_or(d);
+ json!({"scale":num("scale",100,70,150),"opacity":num("opacity",90,40,100),"margin":num("margin",20,0,120),"corner":num("corner",0,0,3),"accent":num("accent",0,0,4),"full":flag("full",false),"show":flag("show",false),"fps":flag("fps",true),"kills":flag("kills",true),"latency":flag("latency",true),"mic":flag("mic",true),"game":flag("game",true),"shortcuts":flag("shortcuts",false)})
+}
+pub fn prefs()->Value{PREF.with_borrow(Clone::clone)}
+fn apply(v:Value){
+ CORNER_INDEX.set(v["corner"].as_u64().unwrap() as usize);
+ FULL.set(v["full"].as_bool().unwrap());
+ PREF.set(v);
+}
+pub fn init(){
+ if !prefs().is_null(){return}
+ let v=std::fs::read(file()).ok().and_then(|d|serde_json::from_slice(&d).ok()).unwrap_or(Value::Null);
+ apply(options(&v));
+ if prefs()["show"]==true{let _=action(OVERLAY);}
+}
+pub fn configure(v:Value)->std::result::Result<(),String>{
+ let v=options(&v);
+ std::fs::write(file(),v.to_string()).map_err(|e|e.to_string())?;
+ apply(v);
+ if HANDLE.get().is_some(){action(0).map_err(|e|e.to_string())?}
+ Ok(())
+}
+fn height()->i32{if !FULL.get(){48}else if prefs()["shortcuts"]==true{396}else{164}}
+fn tone()->u32{[0xDAF78A,0xFFA893,0xFFB3CB,0x85C6FF,0xA393FF][prefs()["accent"].as_u64().unwrap_or(0) as usize]}
 
 fn snapshot() -> Option<Panel> {
     APP.try_with(|slot| {
@@ -28,23 +58,33 @@ fn snapshot() -> Option<Panel> {
         let c = &a.config;
         let status = if a.recording { "REC" } else if a.on { "REPLAY ON" } else { "OFF" };
         let mic = if !c.mic { "Disabled" } else if c.mic_muted { "Muted" } else { "Enabled" };
+        let v=prefs();
         let mut rows = Vec::new();
+        let mut stats=vec![];
+        if v["fps"]==true{stats.push(format!("{} FPS",events::FPS.get()))}
+        if v["latency"]==true{stats.push(events::latency())}
+        if v["kills"]==true{stats.push(format!("{} K",events::COUNT.get()))}
+        let game=events::GAME.with_borrow(Clone::clone);
+        let mut info=vec![];
+        if v["game"]==true{info.push(if game.is_empty(){"Desktop".into()}else{game.chars().take(18).collect::<String>()})}
+        info.push(format!("{}s replay",c.replay_seconds));
+        if v["mic"]==true{info.push(format!("Mic {mic}"))}
         if FULL.get() {
             for (label,key) in [
-                ("Save replay",&c.save_key), ("Record",&c.record_key), ("Microphone",&c.mic_key),
+                ("Save replay",&c.save_key), ("Record",&c.record_key), ("Mark kill",&c.mark_key), ("Microphone",&c.mic_key),
                 ("Discord copy",&c.discord_key), ("Recorder power",&c.on_off_key),
                 ("Show / hide",&c.overlay_key), ("Next corner",&c.corner_key),
-                ("Compact / full",&c.detail_key), ("Open folder",&c.folder_key), ("Dashboard",&c.settings_key),("Mark kill",&c.mark_key),("Reset kills",&c.reset_key)
+                ("Compact / full",&c.detail_key), ("Open folder",&c.folder_key), ("Dashboard",&c.settings_key),("Reset kills",&c.reset_key)
             ] {
-                rows.push((label,key.text.clone()));
+                if rows.len()<3||v["shortcuts"]==true{rows.push((label,key.text.clone()));}
             }
         }
         Some(Panel { status: status.into(), recording: a.recording, rows,
-            stats:format!("{} kills    ·    {} capture FPS    ·    {}",events::COUNT.get(),events::FPS.get(),events::latency()), info: format!("{}s target   /   {} fps   /   Mic {}",c.replay_seconds,c.fps,mic) })
+            stats:stats.join("    ·    "),info:info.join("   /   ") })
     }).ok().flatten()
 }
 
-fn px(n:i32) -> i32 { n * unsafe { GetDpiForSystem() as i32 } / 96 }
+fn px(n:i32) -> i32 { n * unsafe { GetDpiForSystem() as i32 } * PREF.with_borrow(|v|v["scale"].as_i64().unwrap_or(100) as i32) / 9600 }
 
 fn position(index:usize,w:i32,h:i32,sw:i32,sh:i32,g:i32) -> (i32,i32) {
     (if index < 2 { (sw-w-g).max(0) } else { g },
@@ -89,9 +129,16 @@ pub fn action(id:usize) -> Result<()> {
                 h
             }
         };
+        if id==CORNER||id==DETAIL{
+           let mut v=prefs();
+           v["corner"]=json!(CORNER_INDEX.get());v["full"]=json!(FULL.get());
+           let _=std::fs::write(file(),v.to_string());PREF.set(v);
+        }
         refresh();
-        let (width,height) = (px(352),px(if FULL.get() { 405 } else { 94 }));
-        let (x,y) = position(CORNER_INDEX.get(),width,height,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),px(20));
+        let v=prefs();
+        SetLayeredWindowAttributes(hwnd,COLORREF(0),(v["opacity"].as_u64().unwrap_or(90)*255/100) as u8,LWA_ALPHA)?;
+        let (width,height) = (px(380),px(height()));
+        let (x,y) = position(CORNER_INDEX.get(),width,height,GetSystemMetrics(SM_CXSCREEN),GetSystemMetrics(SM_CYSCREEN),px(v["margin"].as_i64().unwrap_or(20) as i32));
         let _=SetWindowRgn(hwnd,Some(CreateRoundRectRgn(0,0,width+1,height+1,px(38),px(38))),true);
         SetWindowPos(hwnd,Some(HWND_TOPMOST),x,y,width,height,SWP_NOACTIVATE|SWP_SHOWWINDOW)?;
         let _ = InvalidateRect(Some(hwnd),None,false);
@@ -120,34 +167,33 @@ fn draw(dc:HDC,p:&Panel) {
     unsafe {
         let fill = |top,bottom,color| {
             let brush = CreateSolidBrush(COLORREF(color));
-            FillRect(dc,&RECT{left:0,top:px(top),right:px(352),bottom:px(bottom)},brush);
+            FillRect(dc,&RECT{left:0,top:px(top),right:px(380),bottom:px(bottom)},brush);
             let _ = DeleteObject(brush.into());
         };
-        let accent = if p.recording { 0x7970FF } else { 0xEBF48F };
-        fill(0,405,0x311D16);
-        for n in 0..32u32 {
-            let v=32-n;
-            fill(n as i32*3,n as i32*3+3,0x311D16+v*0x020101);
+        let accent = if p.recording { 0x9381FF } else { tone() };
+        fill(0,height(),0x301B13);
+        for n in 0..24u32 {
+            fill(n as i32*2,n as i32*2+2,0x402218+(24-n)*0x020101);
         }
-        fill(0,1,0xECDCCA);
-        fill(89,90,0x745B51);
+        fill(0,1,0xDBB99F);
+        fill(47,48,0x624639);
         let font = CreateFontW(-px(14),0,0,0,500,0,0,0,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,0,w!("Segoe UI"));
         let old = SelectObject(dc,font.into());
         SetBkMode(dc,TRANSPARENT);
         let text = |s:&str,y:i32,right:bool,color| {
-            let mut area = RECT { left:px(15), top:px(y), right:px(337), bottom:px(y+24) };
+            let mut area = RECT { left:px(20), top:px(y), right:px(360), bottom:px(y+24) };
             SetTextColor(dc,COLORREF(color));
             let mut chars:Vec<u16> = s.encode_utf16().collect();
             DrawTextW(dc,&mut chars,&mut area,DT_SINGLELINE|DT_NOPREFIX|DT_VCENTER|if right { DT_RIGHT } else { DT_LEFT });
         };
-        text("AFTERFRAME",9,false,0xFFFFFF);
-        text(&p.status,9,true,accent);
-        text(&p.info,34,false,0xF6DFCF);
-        text(&p.stats,59,false,accent);
+        text(&format!("●   {}",p.status),12,false,accent);
+        text(&p.stats,12,true,0xFFFFFF);
+        if FULL.get(){text(&p.info,53,false,0xF6DFCF);}
+        
         for (i,(label,key)) in p.rows.iter().enumerate() {
-            let y = 96+i as i32*25;
+            let y = 80+i as i32*25;
             text(label,y,false,0xFFEFDF);
-            text(key,y,true,0xEBF48F);
+            text(key,y,true,accent);
         }
         SelectObject(dc,old);
         let _ = DeleteObject(font.into());
@@ -160,4 +206,10 @@ mod tests {
         assert_eq!([0,1,2,3].map(|i| super::position(i,300,100,1000,600,20)),
                    [(680,20),(680,480),(20,480),(20,20)]);
     }
+}
+
+#[test]
+fn liquid_hud_limits(){
+ let v=options(&json!({"scale":800,"margin":900,"accent":55,"opacity":2}));
+ assert_eq!(v["scale"],150);assert_eq!(v["margin"],120);assert_eq!(v["accent"],4);assert_eq!(v["opacity"],40);
 }

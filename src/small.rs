@@ -68,7 +68,7 @@ fn videos(folder: &Path) -> Vec<(SystemTime, PathBuf)> {
         for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
             let (path, Ok(info)) = (entry.path(), entry.metadata()) else { continue };
             if info.is_dir() {
-                if deeper {
+                if deeper && !entry.file_name().eq_ignore_ascii_case(".Afterframe-Trash") {
                     look(&path, false, found);
                 }
             } else if let (true, Ok(time)) = (path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")), info.modified()) {

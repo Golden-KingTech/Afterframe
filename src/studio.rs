@@ -16,7 +16,7 @@ thread_local!{
  static HOST:Cell<Option<HWND>>=Cell::new(None);
  static VIEW:RefCell<Option<wry::WebView>>=RefCell::new(None);
  static QUEUE:RefCell<Vec<String>>=RefCell::new(vec![]);
- static FILES:RefCell<Vec<PathBuf>>=RefCell::new(vec![]);
+
  static INTRO:Cell<bool>=Cell::new(true);
  static LISTEN:Cell<bool>=Cell::new(false);
 }
@@ -27,6 +27,9 @@ fn send(v:Value){
 }
 fn keys(c:&Config)->[&config::Hotkey;12]{
  [&c.save_key,&c.record_key,&c.mark_key,&c.reset_key,&c.overlay_key,&c.corner_key,&c.detail_key,&c.mic_key,&c.on_off_key,&c.discord_key,&c.folder_key,&c.settings_key]
+}
+fn preferences()->Value{
+ std::fs::read(app_folder().join("player.json")).ok().and_then(|b|serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 fn state(full:bool){
  let Some(mut data)=APP.with_borrow(|a|{
@@ -39,6 +42,7 @@ fn state(full:bool){
  Some(data)
  })else{return};
  if full{
+   data["hud"]=overlay::prefs();data["prefs"]=preferences();
    PICK.set(None);
    data["config"]["devices"]=json!(audio::microphones().unwrap_or_default());
    data["config"]["screens"]=json!(screens::all().into_iter().map(|x|(x.id,x.name)).collect::<Vec<_>>());
@@ -46,23 +50,7 @@ fn state(full:bool){
  if let Some(link)=LINK.lock().unwrap().take(){data["link"]=json!(link)}
  send(data)
 }
-fn library(){
- let root=APP.with_borrow(|a|a.as_ref().unwrap().config.output.clone());
- let mut all=vec![];
- let mut dirs=vec![root.clone()];
- while let Some(dir)=dirs.pop(){
- for f in std::fs::read_dir(&dir).into_iter().flatten().flatten(){
-  let p=f.path();
-  let Ok(t)=f.file_type() else{continue};
-  if t.is_dir() && dir==root{dirs.push(p);continue}
-  if !t.is_file()||!p.extension().is_some_and(|s|s.eq_ignore_ascii_case("mp4")){continue}
-  if let Ok(m)=f.metadata(){all.push((m.modified().ok(),p,m.len()))}
- }}
- all.sort_by_key(|x|std::cmp::Reverse(x.0));all.truncate(200);
- let items:Vec<_>=all.iter().map(|(t,p,n)|json!({"name":p.file_stem().unwrap().to_string_lossy(),"folder":p.parent().and_then(Path::file_name).unwrap_or_default().to_string_lossy(),"mb":n/1000000,"time":t.and_then(|t|t.duration_since(std::time::UNIX_EPOCH).ok()).map(|t|t.as_secs())})).collect();
- FILES.set(all.into_iter().map(|x|x.1).collect());
- send(json!({"files":items}));
-}
+fn library(){send(crate::library::scan())}
 fn upload(p:PathBuf)->Outcome<String>{
  let f=std::fs::File::open(p).map_err(|e|e.to_string())?;
  if f.metadata().map_err(|e|e.to_string())?.len()>1_000_000_000{return Err("Make a smaller copy first (1 GB limit).".into())}
@@ -105,6 +93,20 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
+ "prefs"=>{
+  if v["data"].is_object()&&v["data"]["stars"].is_array(){
+   std::fs::write(app_folder().join("player.json"),v["data"].to_string()).map_err(|e|e.to_string())?;
+  }
+ }
+ "reveal"=>crate::library::reveal(v["id"].as_str().unwrap_or_default()),
+ "trash"|"restore"=>{
+  let result=crate::library::change(&v["data"],v["cmd"]=="restore");
+  library();
+  result?;
+  send(json!({"notice":if v["cmd"]=="restore"{"Clips restored"}else{"Moved to Trash. Restore from the Trash tab."}}));
+ }
+ "hud"=>{overlay::configure(v["data"].clone())?;send(json!({"hud":overlay::prefs()}));}
+
  "listen"=>listening(id==1),
  "save"=>save(&v["data"])?,
  "browse"=>{
@@ -116,7 +118,7 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  }
  "gsi"=>events::export().map_err(|e|e.to_string())?,
  "play"|"share"=>{
-  let p=FILES.with_borrow(|a|a.get(id).cloned()).ok_or("Refresh clips")?;
+  let p=crate::library::path(v["id"].as_str().unwrap_or_default()).ok_or("Refresh clips")?;
   if !p.is_file()||p.is_symlink()||p.parent().is_some_and(Path::is_symlink){return Err("Clip unavailable".into())}
   if v["cmd"]=="play"{open(&p)}
   else if !BUSY.load(Ordering::Relaxed){
@@ -124,7 +126,7 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
     std::thread::spawn(move||{*LINK.lock().unwrap()=Some(upload(p).unwrap_or_else(|e|e));BUSY.store(false,Ordering::Relaxed);});
   }
  }
- "hide"=>{listening(false);let _=ShowWindow(h,SW_HIDE);}
+ "hide"=>{send(json!({"pause":true}));listening(false);let _=ShowWindow(h,SW_HIDE);}
  "min"=>{listening(false);let _=ShowWindow(h,SW_MINIMIZE);}
  "max"=>{let _=ShowWindow(h,if IsZoomed(h).as_bool(){SW_RESTORE}else{SW_MAXIMIZE});}
  "drag"=>{let _=PostMessageW(Some(h),WM_NCLBUTTONDOWN,WPARAM(HTCAPTION as usize),LPARAM(0));}
@@ -143,7 +145,7 @@ extern "system" fn proc(h:HWND,m:u32,w:WPARAM,l:LPARAM)->LRESULT{
  WM_NCCALCSIZE if w.0!=0=>return LRESULT(0),
  WM_NCACTIVATE=>return DefWindowProcW(h,m,w,LPARAM(-1)),
  WM_TIMER if w.0==79=>{if IsWindowVisible(h).as_bool()&&!IsIconic(h).as_bool(){state(false)}}
- WM_CLOSE=>{listening(false);let _=ShowWindow(h,SW_HIDE);}
+ WM_CLOSE=>{send(json!({"pause":true}));listening(false);let _=ShowWindow(h,SW_HIDE);}
  WM_ACTIVATE if w.0&65535==0=>listening(false),
  IPC=>{for msg in QUEUE.take(){if let Ok(v)=serde_json::from_str(&msg)&&let Err(e)=handle(h,v){send(json!({"error":e}))}}}
  _=>return DefWindowProcW(h,m,w,l)
@@ -164,10 +166,13 @@ pub fn show()->Outcome<()>{
  let html=include_str!("../ui/index.html")
  .replace(r#"<link rel="stylesheet" href="lens.css">"#,concat!("<style>",include_str!("../ui/lens.css"),"</style>"))
  .replace(r#"<link rel="stylesheet" href="glass.css">"#,concat!("<style>",include_str!("../ui/glass.css"),"</style>"))
- .replace("/*INTRO*/",&format!("window.intro={};",INTRO.replace(false)));
+ .replace("/*INTRO*/",&format!("window.intro={};",INTRO.replace(false)&&preferences()["skip"]!=true));
  let addr=h.0 as usize;
  let mut context=wry::WebContext::new(std::env::var_os("LOCALAPPDATA").map(|p|PathBuf::from(p).join("Afterframe/WebView")));
  let web=wry::WebViewBuilder::new_with_web_context(&mut context).with_transparent(glass).with_html(html)
+ .with_asynchronous_custom_protocol("afclip".into(),|_,req,res|{
+    std::thread::spawn(move||res.respond(crate::library::stream(req)));
+ })
  .with_navigation_handler(|url|url=="about:blank"||url.starts_with("data:text/html"))
  .with_ipc_handler(move|req|{
    QUEUE.with_borrow_mut(|q|q.push(req.body().clone()));

@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod studio;
+mod library;
 mod events;
 mod audio;
 mod buffer;
@@ -723,6 +724,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
             register_hotkeys(window, on, &config);
         }
         events::start(hwnd,&config);
+        overlay::init();
         if config.auto_on_off {
             SetTimer(Some(hwnd), 1, 3000, None);
         }
