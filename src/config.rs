@@ -47,6 +47,11 @@ pub struct Config {
     pub on_off_key: Hotkey,
     pub discord_key: Hotkey,
     /// Only taken while the microphone is recorded.
+    pub mark_key: Hotkey,
+    pub reset_key: Hotkey,
+    pub auto_clip: bool,
+    pub gsi: bool,
+    pub ping: bool,
     pub overlay_key: Hotkey,
     pub corner_key: Hotkey,
     pub detail_key: Hotkey,
@@ -97,7 +102,7 @@ impl Hotkey {
 
     /// Windows gives the key to Afterframe alone, so it stops working everywhere else.
     pub fn takes_a_key(&self) -> bool {
-        !(0x70..=0x87).contains(&self.vk) && self.modifiers & 3 == 0
+        self.vk < 256 && !(0x70..=0x87).contains(&self.vk) && self.modifiers & 3 == 0
     }
 }
 
@@ -159,6 +164,9 @@ fn defaults(base: &Path) -> Config {
         record_key: key(9),
         on_off_key: key(8),
         discord_key: key(7),
+        mark_key: hotkey_from(6,0x7A).unwrap(),
+        reset_key: hotkey_from(6,0x7B).unwrap(),
+        auto_clip:false, gsi:false, ping:false,
         overlay_key: key(5),
         corner_key: key(4),
         detail_key: key(3),
@@ -185,7 +193,7 @@ fn to_text(c: &Config, base: &Path) -> String {
     format!(
         "# Written by the settings window. Right-click the Afterframe icon near the clock, then Settings.\n\
          replay_seconds = {}\nbitrate_mbps = {}\nfps = {}\nmonitor = {}\nvideo_size = {size}\nstretch = {}\nhevc = {}\nmouse = {}\nreplay_in = {}\npc_sound = {}\ngame_sound_only = {}\npc_volume = {}\nmic = {}\nmic_muted = {}\nmic_volume = {}\nmic_device = {}\nmic_own_file = {}\nafterframe_volume = {}\n\
-         save_replay_key = {}\nrecord_key = {}\non_off_key = {}\ndiscord_copy_key = {}\noverlay_key = {}\ncorner_key = {}\ndetail_key = {}\nfolder_key = {}\nsettings_key = {}\nmic_key = {}\nstart_with_windows = {}\nstart_turned_on = {}\nauto_on_off = {}\noutput_folder = {}\ndesktop_folder = {}\nsettings_window_size = {}x{}\n",
+         save_replay_key = {}\nrecord_key = {}\non_off_key = {}\ndiscord_copy_key = {}\nmark_key = {}\nreset_key = {}\nauto_clip = {}\ngsi = {}\nping = {}\noverlay_key = {}\ncorner_key = {}\ndetail_key = {}\nfolder_key = {}\nsettings_key = {}\nmic_key = {}\nstart_with_windows = {}\nstart_turned_on = {}\nauto_on_off = {}\noutput_folder = {}\ndesktop_folder = {}\nsettings_window_size = {}x{}\n",
         c.replay_seconds,
         c.bitrate_mbps,
         c.fps,
@@ -207,6 +215,8 @@ fn to_text(c: &Config, base: &Path) -> String {
         c.record_key.saved(),
         c.on_off_key.saved(),
         c.discord_key.saved(),
+        c.mark_key.saved(), c.reset_key.saved(),
+        if c.auto_clip {"on"} else {"off"}, if c.gsi {"on"} else {"off"}, if c.ping {"on"} else {"off"},
         c.overlay_key.saved(),
         c.corner_key.saved(),
         c.detail_key.saved(),
@@ -271,6 +281,11 @@ fn parse(text: &str, base: &Path) -> Result<Config, String> {
             "record_key" => c.record_key = parse_hotkey(value)?,
             "on_off_key" => c.on_off_key = parse_hotkey(value)?,
             "discord_copy_key" => c.discord_key = parse_hotkey(value)?,
+            "mark_key" => c.mark_key = parse_hotkey(value)?,
+            "reset_key" => c.reset_key = parse_hotkey(value)?,
+            "auto_clip" => c.auto_clip = switch()?,
+            "gsi" => c.gsi = switch()?,
+            "ping" => c.ping = switch()?,
             "overlay_key" => c.overlay_key = parse_hotkey(value)?,
             "corner_key" => c.corner_key = parse_hotkey(value)?,
             "detail_key" => c.detail_key = parse_hotkey(value)?,
@@ -297,7 +312,7 @@ fn parse(text: &str, base: &Path) -> Result<Config, String> {
         c.mic_key = free.unwrap();
     }
     let mut used = vec![c.save_key.clone(), c.record_key.clone(), c.on_off_key.clone(), c.discord_key.clone(), c.mic_key.clone()];
-    for key in [&mut c.overlay_key, &mut c.corner_key, &mut c.detail_key, &mut c.folder_key, &mut c.settings_key] {
+    for key in [&mut c.overlay_key, &mut c.corner_key, &mut c.detail_key, &mut c.folder_key, &mut c.settings_key,&mut c.mark_key,&mut c.reset_key] {
         if used.contains(key) {
             *key = (0x70..=0x7B).filter_map(|v| hotkey_from(2,v).ok()).find(|v| !used.contains(v)).unwrap();
         }
@@ -316,7 +331,8 @@ fn parse_size(text: &str) -> Result<Option<(u32, u32)>, String> {
     size.map(Some).ok_or(format!("video_size must be like 1920x1080 or screen, not {text}"))
 }
 
-fn parse_hotkey(text: &str) -> Result<Hotkey, String> {
+const BUTTONS: [&str;5] = ["LMB","RMB","MMB","X1","X2"];
+pub fn parse_hotkey(text: &str) -> Result<Hotkey, String> {
     let bad = || format!("Unknown hotkey: {text}. Use something like Ctrl+F10 or Ctrl+Shift+S");
     let (mut modifiers, mut vk) = (0, None);
     for part in text.split('+').map(|p| p.trim().to_ascii_uppercase()) {
@@ -324,6 +340,11 @@ fn parse_hotkey(text: &str) -> Result<Hotkey, String> {
             "ALT" => modifiers |= 1,
             "CTRL" => modifiers |= 2,
             "SHIFT" => modifiers |= 4,
+            p if BUTTONS.contains(&p) && vk.unwrap_or(256)>=256 => {
+                let bit = 1 << BUTTONS.iter().position(|x| *x==p).unwrap();
+                if vk.unwrap_or(0)&bit!=0 {return Err(bad())}
+                vk=Some(vk.unwrap_or(256)|bit);
+            }
             _ if vk.is_some() => return Err(bad()),
             p if p.len() == 1 && p.as_bytes()[0].is_ascii_alphanumeric() => vk = Some(p.as_bytes()[0] as u32),
             p if SYMBOLS.iter().any(|s| p == s.1.to_string()) => vk = SYMBOLS.iter().find(|s| p == s.1.to_string()).map(|s| s.0),
@@ -340,6 +361,7 @@ fn parse_hotkey(text: &str) -> Result<Hotkey, String> {
 /// `modifiers` uses the RegisterHotKey bits: 1 Alt, 2 Ctrl, 4 Shift.
 pub fn hotkey_from(modifiers: u32, vk: u32) -> Result<Hotkey, String> {
     let name = match vk {
+        257..=287 => BUTTONS.iter().enumerate().filter_map(|(i,s)| (vk & (1<<i)!=0).then_some(*s)).collect::<Vec<_>>().join("+"),
         0x70..=0x87 => format!("F{}", vk - 0x6F),
         0x30..=0x39 | 0x41..=0x5A => (vk as u8 as char).to_string(),
         _ if KEYS.iter().any(|k| k.0 == vk) => KEYS.iter().find(|k| k.0 == vk).unwrap().1.into(),
@@ -478,4 +500,13 @@ mod tests {
         let c = parse("\u{feff}output_folder = E:\\Clips", Path::new("D:\\app")).unwrap();
         assert_eq!(c.output, Path::new("E:\\Clips"));
     }
+}
+
+#[test]
+fn liquid_chords(){
+ let a=parse_hotkey("Ctrl+MMB+RMB+LMB").unwrap();
+ assert_eq!(a.vk,263);
+ assert_eq!(parse_hotkey(&a.saved()).unwrap(),a);
+ assert!(parse_hotkey("LMB+Q").is_err());
+ assert!(parse_hotkey("RMB+RMB").is_err());
 }

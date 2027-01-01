@@ -22,11 +22,8 @@ jobs:
             target
           key: windows-rust-v1-${{ github.sha }}
           restore-keys: windows-rust-v1-
-      - run: cargo metadata --format-version 1 > $null
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Lock
-          path: Cargo.lock
+      - run: cargo check --locked
+      - run: cargo test --locked liquid_
       - name: Build native Windows recorder
         run: cargo build --release --locked
       - name: Stage portable files

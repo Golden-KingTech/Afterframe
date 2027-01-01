@@ -114,6 +114,7 @@ fn session(shared: &Shared, config: &Config, stop: &AtomicBool) -> Result<()> {
                     have_format = true;
                 }
                 buffer.push_video(p);
+                crate::events::FRAMES.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
             })?;
 
             // A still screen is encoded again, so the video keeps a constant frame rate for editors.

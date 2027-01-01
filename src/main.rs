@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+mod studio;
+mod events;
 mod audio;
 mod buffer;
 mod config;
@@ -67,6 +69,8 @@ const UPDATE: usize = 8;
 const MIC: usize = 9;
 const OVERLAY: usize = 10;
 const CORNER: usize = 11;
+const MARK:usize=13;
+const RESET:usize=14;
 const DETAIL: usize = 12;
 /// The timer that gives back start-up memory.
 const TRIM: usize = 2;
@@ -419,17 +423,20 @@ fn has_no_chip() -> bool {
 }
 
 fn unregister_hotkeys(window: HWND) {
-    for id in [SAVE, RECORD, ON_OFF, SMALL, MIC, OVERLAY, CORNER, DETAIL, FOLDER, SETTINGS] {
+    events::unbind(window);
+    for id in [SAVE, RECORD, ON_OFF, SMALL, MIC, OVERLAY, CORNER, DETAIL, FOLDER, SETTINGS,MARK,RESET] {
         let _ = unsafe { UnregisterHotKey(Some(window), id as i32) };
     }
 }
 
 fn register_hotkeys(window: Window, on: bool, config: &Config) {
     unregister_hotkeys(window.0);
-    let keys = [(OVERLAY, &config.overlay_key), (CORNER, &config.corner_key), (DETAIL, &config.detail_key),
+    let keys = [(MARK,&config.mark_key),(RESET,&config.reset_key),(OVERLAY, &config.overlay_key), (CORNER, &config.corner_key), (DETAIL, &config.detail_key),
         (FOLDER, &config.folder_key), (SETTINGS, &config.settings_key), (ON_OFF, &config.on_off_key), (SMALL, &config.discord_key), (SAVE, &config.save_key), (RECORD, &config.record_key), (MIC, &config.mic_key)];
-    let count = if !on { 7 } else if config.mic { 10 } else { 9 };
+    let count = if !on { 9 } else if config.mic { 12 } else { 11 };
+    events::bind(window.0,&keys[..count]);
     for (id, key) in keys.into_iter().take(count) {
+        if key.vk>255 {continue}
         let modifiers = HOT_KEY_MODIFIERS(key.modifiers) | MOD_NOREPEAT;
         if unsafe { RegisterHotKey(Some(window.0), id as i32, modifiers, key.vk) }.is_err() {
             window.notify(Notice {
@@ -443,6 +450,9 @@ fn register_hotkeys(window: Window, on: bool, config: &Config) {
 }
 
 fn open_settings() {
+    if let Err(e)=studio::show(){ log(&format!("Dashboard: {e}")); advanced(); }
+}
+fn advanced() {
     let config = APP.with_borrow(|a| {
         let a = a.as_ref().unwrap();
         a.config.clone()
@@ -557,9 +567,11 @@ fn command(window: HWND, id: usize) {
         OVERLAY | CORNER | DETAIL => {
             if let Err(e) = overlay::action(id) { log(&format!("Overlay: {e}")); }
         }
+        MARK=>events::mark(1),
+        RESET=>events::reset(),
         SETTINGS => open_settings(),
         UPDATE => {
-            open_settings();
+            advanced();
             settings::show_update();
         }
         SMALL => {
@@ -597,6 +609,9 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
             unsafe { SetTimer(Some(window), NEWS, NEWS_AGAIN, None) };
             look_for_news();
         }
+        WM_TIMER if wparam.0==71=>events::poll(window),
+        WM_TIMER if wparam.0==72=>events::tick(window),
+        WM_TIMER if wparam.0==73=>events::clip(window),
         WM_TIMER => watch(window),
         WM_NOTICE => {
             let notice = unsafe { Box::from_raw(lparam.0 as *mut Notice) };
@@ -706,6 +721,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         if !settings::is_active() {
             register_hotkeys(window, on, &config);
         }
+        events::start(hwnd,&config);
         if config.auto_on_off {
             SetTimer(Some(hwnd), 1, 3000, None);
         }
@@ -713,7 +729,7 @@ fn run(on: bool, show_settings: bool, skip: u32) -> std::result::Result<(), Stri
         if on {
             SetTimer(Some(hwnd), TRIM, 4000, None);
         }
-        if show_settings {
+        if show_settings || studio::visible() {
             open_settings();
         }
 

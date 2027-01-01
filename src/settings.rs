@@ -1971,12 +1971,13 @@ impl Form {
     fn check(&self, c: &Config) -> std::result::Result<(), String> {
         // An error is shown on the page where it can be fixed.
         let page = self.page.replace(HOTKEYS);
-        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key, &c.overlay_key, &c.corner_key, &c.detail_key, &c.folder_key, &c.settings_key, &c.mic_key];
+        let keys = [&c.save_key, &c.record_key, &c.on_off_key, &c.discord_key, &c.overlay_key, &c.corner_key, &c.detail_key, &c.folder_key, &c.settings_key,&c.mark_key,&c.reset_key, &c.mic_key];
         if (1..keys.len()).any(|i| keys[..i].contains(&keys[i])) {
             return Err("The hotkeys must be different from each other.".into());
         }
         // The last one is not taken without a microphone.
-        for Hotkey { text, modifiers, vk } in keys.into_iter().take(if c.mic { 10 } else { 9 }) {
+        for Hotkey { text, modifiers, vk } in keys.into_iter().take(if c.mic { 12 } else { 11 }) {
+            if *vk>255 {continue}
             // The app's own hotkeys are off while this window is open, so a failure means another app.
             unsafe {
                 RegisterHotKey(Some(self.window), 1, HOT_KEY_MODIFIERS(*modifiers), *vk)
@@ -2286,6 +2287,7 @@ mod tests {
             folder_key: key(113),
             detail_key: key(114),
             corner_key: key(115),
+            mark_key: key(122),reset_key:key(123),auto_clip:false,gsi:false,ping:false,
             overlay_key: key(116),
             on_off_key: key(0x77),
             discord_key: key(0x76),

@@ -24,13 +24,15 @@ pub struct Game {
 pub fn current() -> Option<Game> {
     unsafe {
         let window = GetForegroundWindow();
-        if window.is_invalid() || !covers_screen(window) {
+        if window.is_invalid() {
             return None;
         }
         let mut process = 0;
         GetWindowThreadProcessId(window, Some(&mut process));
         // Without a file name it can't be told apart from an app of Windows itself.
         let name = file_name(process)?;
+        let known=matches!(name.as_str(),"robloxplayerbeta"|"cs2"|"rustclient"|"valorant-win64-shipping"|"fortniteclient-win64-shipping"|"r5apex"|"overwatch"|"rocketleague"|"minecraft.windows"|"gta5"|"gta5_enhanced"|"league of legends");
+        if !known && !covers_screen(window) {return None}
         (process != GetCurrentProcessId() && !NOT_GAMES.contains(&name.as_str())).then_some(Game { window, process })
     }
 }
