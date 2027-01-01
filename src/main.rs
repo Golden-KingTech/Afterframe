@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod studio;
+mod edit;
 mod library;
 mod events;
 mod audio;

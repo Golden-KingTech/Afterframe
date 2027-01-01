@@ -47,6 +47,7 @@ fn state(full:bool){
    data["config"]["devices"]=json!(audio::microphones().unwrap_or_default());
    data["config"]["screens"]=json!(screens::all().into_iter().map(|x|(x.id,x.name)).collect::<Vec<_>>());
  }
+ if let Some(update)=crate::edit::poll(){if update.get("exported").is_some(){library()}send(update)}
  if let Some(link)=LINK.lock().unwrap().take(){data["link"]=json!(link)}
  send(data)
 }
@@ -93,6 +94,8 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
+ "export"=>crate::edit::start(v["id"].as_str().unwrap_or_default(),&v["data"])?,
+ "cancelExport"=>crate::edit::cancel(),
  "prefs"=>{
   if v["data"].is_object()&&v["data"]["stars"].is_array(){
    std::fs::write(app_folder().join("player.json"),v["data"].to_string()).map_err(|e|e.to_string())?;
@@ -100,6 +103,7 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  }
  "reveal"=>crate::library::reveal(v["id"].as_str().unwrap_or_default()),
  "trash"|"restore"=>{
+  if crate::edit::active(){return Err("Wait for your export before moving clips.".into())}
   let result=crate::library::change(&v["data"],v["cmd"]=="restore");
   library();
   result?;

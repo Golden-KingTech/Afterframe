@@ -31,7 +31,7 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $ffmpeg = node -p "require('@ffmpeg-installer/ffmpeg').path"
           New-Item -Force -ItemType Directory smoke/Recordings
-          & $ffmpeg -loglevel error -f lavfi -i testsrc2=size=960x540:rate=30 -t 10 -c:v libx264 -preset ultrafast -pix_fmt yuv420p smoke/Recordings/Fixture.mp4
+          & $ffmpeg -loglevel error -f lavfi -i testsrc2=size=960x540:rate=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 10 -c:a aac -ac 2 -c:v libx264 -preset ultrafast -pix_fmt yuv420p smoke/Recordings/Fixture.mp4
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node ui/test-player.cjs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -49,6 +49,10 @@ jobs:
             $null = $probe.WaitForExit(65000)
             Get-Content smoke/log.txt
             if (!(Select-String -Path smoke/log.txt -SimpleMatch 'PASS thumbnail playback seek trash restore' -Quiet)) { throw "Media check failed" }
+            $edited = Get-ChildItem smoke/Recordings -Filter 'Edit *.mp4' | Select-Object -First 1
+            if (!$edited) { throw "No edit" }
+            & $ffmpeg -loglevel error -i $edited.FullName -map 0:v:0 -map 0:a:0 -f null -
+            if ($LASTEXITCODE) { throw "Audio or video missing" }
             if (!(Test-Path smoke/Recordings/Fixture.mp4)) { throw "Restore failed" }
           } finally {
             if (!$probe.HasExited) { Stop-Process -Id $probe.Id }
