@@ -124,3 +124,69 @@ input[type=checkbox]{accent-color:#8af7da;width:17px;height:17px;padding:0;curso
 button.swatch:not(.plain){width:23px;height:23px;padding:0}
 .hudConfig .item{padding:10px 0}
 @media(max-width:870px){#list .ops{gap:2px}.lines article{flex-wrap:wrap}.lines .caption{min-width:90px}.filters{gap:6px}.tools input{min-width:160px}}
+/* The rail keeps its hit targets in the same order in both modes. */
+#app aside{gap:5px;align-items:stretch;padding:10px;width:66px;border-radius:25px;transition:width .2s;background-color:#08142d8c}
+#app aside button{width:100%;height:43px;flex-shrink:0;border-radius:15px;padding:0;justify-content:center;gap:12px;background:none;box-shadow:none;color:#d2ddf4;transition:background .15s,color .15s}
+#app aside #railBtn{color:#9caed3;margin-bottom:8px;border-bottom:1px solid #fff2;border-radius:0}
+#railBtn:after{display:none}
+#app aside button.active{color:#a7fff0;background:linear-gradient(115deg,#66eedc45,#5997ff26);box-shadow:inset 0 0 0 1px #90fff84d,inset 3px 0 #88f2e0}
+#app aside button:hover{background-color:#adcfff20;color:white}
+#app aside button svg{width:19px}
+#app main{transition:padding-left .2s}
+@media(min-width:1030px){
+ #app:not([data-rail=small]) aside{width:182px}
+ #app:not([data-rail=small]) main{padding-left:225px}
+ #app:not([data-rail=small]) aside button{justify-content:flex-start;padding-left:15px}
+ #app:not([data-rail=small]) aside button span{display:block;position:static;padding:0;background:none;box-shadow:none;color:inherit}
+}
+#app[data-rail=wide] aside{width:182px;background-color:#07132de6}
+#app[data-rail=wide] aside button{justify-content:flex-start;padding-left:15px}
+#app[data-rail=wide] aside button span{display:block;position:static;padding:0;background:none;box-shadow:none;color:inherit}
+@media(max-height:580px){#app aside{overflow-y:auto}#app aside button{height:34px}#app nav{gap:2px}}
+.below .ops .share{font-size:0;gap:0}
+.tiles .ops button:not(.plain){padding:6px}.tiles .ops{gap:2px}
+#list .doEdit{color:#a1ffee}
+#cutter{width:min(1270px,97vw);max-width:97vw;max-height:96vh;overflow:auto;background:linear-gradient(130deg,#162749e8,#161b3cd9 72%,#233662dc);backdrop-filter:blur(38px);padding:0;border-radius:25px;font-size:14px}
+#cutter:after{display:none}
+.cutTop,.cutFoot{padding:14px 22px;min-height:62px;gap:12px;background:#080e202e}
+.cutTop{border-bottom:1px solid #ffffff18}
+.cutTop b{letter-spacing:-.4px;font-size:19px}
+.cutTop .clip{border-left:1px solid #ffffff25;padding-left:15px;color:#c1cde3}
+#cutter button:not(.plain){font-size:13px;padding:9px 14px;border-radius:13px}
+#cutter .cutTop button:not(.plain){height:34px;width:34px;padding:0;font-size:17px}
+#editWork{display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:21px;padding:18px 22px}
+#editStage{height:clamp(204px,45vh,535px);display:grid;place-items:center;border-radius:17px;background:#040914;border:1px solid #ffffff20;overflow:hidden}
+#sourceBox{position:relative;overflow:hidden}
+#sourceVideo{width:100%;height:100%;display:block}
+#cropBox{position:absolute;border:2px solid #89f9e0;cursor:move;box-shadow:0 0 0 2000px #00091ba6;touch-action:none}
+#cropBox:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent 33%,#ffffff52 33%,#ffffff52 33.3%,transparent 33.3%,transparent 66.6%,#ffffff52 66.6%,#ffffff52 67%,transparent 67%),linear-gradient(transparent 33%,#ffffff52 33%,#ffffff52 33.3%,transparent 33.3%,transparent 66.6%,#ffffff52 66.6%,#ffffff52 67%,transparent 67%);opacity:0}
+#cropBox:hover:before{opacity:1}
+#cropBox i{position:absolute;width:18px;height:18px;border:solid white;border-width:4px 0 0 4px;cursor:nwse-resize}
+[data-part=nw]{top:-2px;left:-2px}[data-part=ne]{top:-2px;right:-2px;transform:rotate(90deg);cursor:nesw-resize!important}
+[data-part=sw]{bottom:-2px;left:-2px;transform:rotate(-90deg);cursor:nesw-resize!important}[data-part=se]{bottom:-2px;right:-2px;transform:rotate(180deg)}
+.transport{margin:12px 0;font-variant-numeric:tabular-nums}
+#cutter #playCut{background:#8cf0df;color:#0a2437;border-radius:50%;height:34px;width:34px;padding:0}
+#track{position:relative;margin:0 0 12px;height:62px;overflow:hidden;border-radius:11px;background:#07162d;touch-action:none;cursor:crosshair}
+#filmstrip{position:absolute;inset:0;display:flex;pointer-events:none}
+#filmstrip canvas{width:8.334%;height:100%;object-fit:cover;border-right:1px solid #020d2344}
+#kept{position:absolute;inset:0 auto 0 0;border:2px solid #87ffdf;border-radius:8px;box-shadow:0 0 0 1600px #050c22af}
+#kept i{position:absolute;top:-2px;bottom:-2px;width:15px;background:#87ffdf;cursor:ew-resize}
+#kept i:after{content:'';position:absolute;inset:32% 6px;background:#065e5b;border-radius:2px}
+[data-part=start]{left:-2px;border-radius:8px 0 0 8px}[data-part=end]{right:-2px;border-radius:0 8px 8px 0}
+#playhead{position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 4px #000;pointer-events:none}
+#inspector{padding:14px;background-color:#0b162e85;overflow:auto;border-radius:20px}
+#tabsEdit,.choices{display:grid;gap:6px;grid-template-columns:repeat(2,1fr)}
+#tabsEdit{grid-template-columns:repeat(4,1fr);padding:4px;border-radius:15px;background:#0003;gap:2px}
+#cutter #tabsEdit button{padding:9px 0;background:none;box-shadow:none}
+#tabsEdit button:after{display:none}
+#cutter #inspector button.on{background:#99f5e6;color:#091a2e;font-weight:650}
+#cutter #inspector p{margin:15px 2px;font-size:13px;line-height:1.55}
+#inspector label{display:flex;justify-content:space-between;align-items:center;margin:13px 0 6px;gap:6px}
+#inspector input[type=number]{width:96px;border-radius:10px;padding:8px}
+#inspector input[type=range]{width:100%;padding:0;box-shadow:none;display:block;margin:10px 0 16px}
+#inspector output{color:#93ffe9}
+#paneTrim button{margin:4px 0;width:100%}
+.cutFoot{border-top:1px solid #ffffff18;flex-wrap:wrap}
+#editMessage{display:block;margin-top:4px}
+#cutter #exportBtn{padding:13px 22px}
+@media(max-width:800px){#editWork{grid-template-columns:1fr;padding:12px}#editStage{height:33vh}#inspector{max-height:none}#editLeft small{font-size:11px}.cutFoot{position:sticky;bottom:0;background:#0b1831f5}.cutFoot .fill{min-width:180px}}

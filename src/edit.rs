@@ -127,12 +127,14 @@ fn gain(pcm:&mut[u8],channels:usize,hz:i64,t:i64,e:&Edit){
   v.copy_from_slice(&((i16::from_le_bytes([v[0],v[1]]) as f64*level) as i16).to_le_bytes())
  }
 }
+#[allow(non_upper_case_globals)]
 fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
  unsafe{
  let bad=||windows::core::Error::from(MF_E_INVALIDMEDIATYPE);
  let mut attrs=None;MFCreateAttributes(&mut attrs,2)?;
  let attrs=attrs.unwrap();
  attrs.SetUINT32(&MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING,1)?;
+ #[cfg(debug_assertions)] crate::log("reader");
  let r=MFCreateSourceReaderFromURL(&HSTRING::from(src),&attrs)?;
  let mut vid=None;let mut aud=None;
  for i in 0..{
@@ -151,7 +153,9 @@ fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
  nv.SetGUID(&MF_MT_MAJOR_TYPE,&MFMediaType_Video)?;
  nv.SetGUID(&MF_MT_SUBTYPE,&MFVideoFormat_NV12)?;
  nv.SetUINT64(&MF_MT_FRAME_SIZE,dims)?;
+ #[cfg(debug_assertions)] crate::log("reader NV12");
  r.SetCurrentMediaType(vi,None,&nv)?;
+ #[cfg(debug_assertions)] crate::log("writer");
  let writer=MFCreateSinkWriterFromURL(&HSTRING::from(tmp),None,None)?;
  let output=MFCreateMediaType()?;
  let (dw,dh)=(e.width as u32,e.height as u32);
@@ -159,12 +163,15 @@ fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
  output.SetGUID(&MF_MT_SUBTYPE,&MFVideoFormat_H264)?;
  output.SetUINT32(&MF_MT_AVG_BITRATE,bitrate)?;
  output.SetUINT32(&MF_MT_MPEG2_PROFILE,eAVEncH264VProfile_High.0 as u32)?;
+ #[cfg(debug_assertions)] crate::log("add H264");
  let vo=writer.AddStream(&output)?;
  let raw=MFCreateMediaType()?;
  mp4::set_video_attributes(&raw,dw,dh,e.fps)?;
  raw.SetGUID(&MF_MT_SUBTYPE,&MFVideoFormat_NV12)?;
+ #[cfg(debug_assertions)] crate::log("set H264 input");
  writer.SetInputMediaType(vo,&raw,None)?;
  let mut audio=None;
+ #[cfg(debug_assertions)] crate::log("audio");
  if let Some(ai)=aud{
   let pcm=MFCreateMediaType()?;
   pcm.SetGUID(&MF_MT_MAJOR_TYPE,&MFMediaType_Audio)?;
@@ -192,7 +199,9 @@ fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
   (*seek.Anonymous.Anonymous).Anonymous.hVal=e.start;
   let _=r.SetCurrentPosition(&windows::core::GUID::default(),&*seek);
  }
+ #[cfg(debug_assertions)] crate::log("begin");
  writer.BeginWriting()?;
+ #[cfg(debug_assertions)] crate::log("reading");
  let mut next=0;
  let mut emitted=false;
  let frame=SECOND/e.fps as i64;
@@ -213,8 +222,9 @@ fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
   if stream==vi{
    if t<e.start||t-e.start+frame/4<next{continue}
    bytes(&sample,&mut buf)?;
-   if buf.len()!=w*h*3/2{return Err(bad())}
-   crop(&buf,w,h,e,&mut picture);
+   let (stride,rows)=[(w,h),(w,h.next_multiple_of(16)),(w.next_multiple_of(16),h.next_multiple_of(16)),(w.next_multiple_of(64),h.next_multiple_of(16)),(w.next_multiple_of(64),h),(w.next_multiple_of(32),h.next_multiple_of(32)),(w.next_multiple_of(128),h.next_multiple_of(32))].into_iter().find(|(a,b)|a*b*3/2==buf.len()).ok_or_else(||{crate::log(&format!("Unexpected decoded size {} for {w}x{h}",buf.len()));bad()})?;
+   if !emitted{crate::log(&format!("Source {w}x{h} layout {stride}x{rows}"));}
+   crop(&buf,stride,rows,e,&mut picture);
    let pts=if emitted{t-e.start}else{0};
    writer.WriteSample(vo,&mp4::sample(pts,frame.min(e.end-e.start-pts),false,&picture)?)?;
    emitted=true;next=(next+frame).max(pts);
@@ -231,7 +241,8 @@ fn render(src:&Path,tmp:&Path,e:&Edit,bitrate:u32)->windows::core::Result<()>{
    writer.WriteSample(ao,&mp4::sample(pts,(last-first) as i64*SECOND/hz,false,part)?)?;
   }
  }
- if !emitted{return Err(bad())}
+ if !emitted{crate::log("No frames emitted");return Err(bad())}
+ #[cfg(debug_assertions)] crate::log("finish");
  writer.Finalize()
  }
 }

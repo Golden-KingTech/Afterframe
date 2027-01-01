@@ -15,11 +15,57 @@ main>section{animation:in .48s cubic-bezier(.18,.8,.24,1)}@keyframes in{from{opa
 </style>
 <link rel="stylesheet" href="lens.css">
 <link rel="stylesheet" href="glass.css">
-<div id=app><header><b class="row logo" id=brand></b><div class=fill id=drag style="height:100%"></div><div class="win row" id=win></div></header><aside><div class=cap>Workspace</div><nav></nav><div class=fill></div><button class=plain aria-label="Advanced settings" id=advanced></button><button class=plain aria-label="Quit" id=quit></button></aside><main></main></div>
+<div id=app><header><b class="row logo" id=brand></b><div class=fill id=drag style="height:100%"></div><div class="win row" id=win></div></header><aside><button id=railBtn title="Toggle navigation" aria-label="Toggle navigation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4V20"/></svg><span>Navigation</span></button><nav></nav><div class=fill></div><button class=plain aria-label="Advanced settings" title="Devices, folders, playback and startup (Alt+7)" id=advanced></button><button class=plain aria-label="Quit" id=quit></button></aside><main></main></div>
 <div class=pop hidden id=toast></div><div id=intro><canvas id=water></canvas><div id=load><span class=cap>Preparing Afterframe</span><div class=bar><i></i></div></div><button class=plain id=skip>Skip intro　Esc</button></div>
 <dialog id=confirm><h2>Share this clip?</h2><p id=description></p><div class=row><button autofocus onclick="$('confirm').close()">Cancel</button><button class=primary id=upload>Upload clip</button></div></dialog>
+<dialog id=cutter>
+ <div class="row cutTop"><b class=mint>Clip editor</b><span id=editName class="clip fill"></span>
+ <button id=undoBtn title="Undo (Ctrl+Z)" onclick="historyStep(undo,redo)">↶</button><button id=redoBtn title="Redo" onclick="historyStep(redo,undo)">↷</button>
+ <button title="Close editor" onclick="closeEdit()">✕</button></div>
+ <div id=editWork>
+ <div id=editLeft>
+ <div id=editStage><div id=sourceBox><video id=sourceVideo playsinline></video>
+ <div id=cropBox><i data-part=nw></i><i data-part=ne></i><i data-part=sw></i><i data-part=se></i></div></div></div>
+ <div class="row transport"><button id=playCut title="Play or pause selection (Space)" onclick=playCut()>▶</button><span id=nowLabel class=fill></span><b id=length class=mint></b></div>
+ <div id=track><div id=filmstrip></div><div id=kept><i data-part=start></i><i data-part=end></i></div><i id=playhead></i></div>
+ <small>Drag the handles to trim　 ·　 Click to seek　 ·　 Space to play</small>
+ </div>
+ <div id=inspector class=glass>
+ <div id=tabsEdit><button id=tabTrim onclick="switchTool('Trim')">Trim</button><button id=tabCrop onclick="switchTool('Crop')">Crop</button><button id=tabAudio onclick="switchTool('Audio')">Audio</button><button id=tabSize onclick="switchTool('Size')">Size</button></div>
+ <p id=toolTip></p>
+ <div id=paneTrim>
+ <label>Start (seconds)<input id=startVal type=number min=0 step=.01 onchange="checkpoint();trim('start',+this.value)"></label>
+ <button onclick="mark('start')">Set start here　 I</button>
+ <label>End (seconds)<input id=endVal type=number min=0 step=.01 onchange="checkpoint();trim('end',+this.value)"></label>
+ <button onclick="mark('end')">Set end here　 O</button>
+ <button onclick="checkpoint();edit.start=0;edit.end=media.duration;syncEdit()">Keep full clip</button>
+ </div>
+ <div id=paneCrop hidden><div class=choices>
+ <button data-ratio=Source onclick="aspect('Source')">Source</button><button data-ratio="16:9" onclick="aspect('16:9')">16:9 Wide</button>
+ <button data-ratio="9:16" onclick="aspect('9:16')">9:16 Vertical</button><button data-ratio="1:1" onclick="aspect('1:1')">1:1 Square</button>
+ <button data-ratio="4:5" onclick="aspect('4:5')">4:5 Portrait</button>
+ <button onclick="checkpoint();edit.x=even((media.videoWidth-edit.w)/2);edit.y=even((media.videoHeight-edit.h)/2);syncEdit()">Center</button></div><p>Crop area　<b id=cropRead></b></p></div>
+ <div id=paneAudio hidden>
+ <label>Volume <output id=readvolume></output></label><input id=edvolume aria-label="Volume" type=range min=0 max=200>
+ <div class=choices><button onclick="change('volume',0)">Mute</button><button onclick="change('volume',100)">Original</button></div>
+ <label>Fade in <output id=readfadeIn></output></label><input aria-label="Fade in" id=edfadeIn type=range min=0 max=10 step=.1>
+ <label>Fade out <output id=readfadeOut></output></label><input aria-label="Fade out" id=edfadeOut type=range min=0 max=10 step=.1>
+ <small>Boost above 100% applies on export only. Loud audio may distort.</small></div>
+ <div id=paneSize hidden>
+ <label>Maximum MB <input id=edmb type=number min=0 max=4000 step=1></label>
+ <div class=choices id=budget><button data-budget=0 onclick="change('mb',0)">No cap</button><button data-budget=10 onclick="change('mb',10)">10 MB</button><button data-budget=25 onclick="change('mb',25)">25 MB</button><button data-budget=50 onclick="change('mb',50)">50 MB</button></div>
+ <label>Short side<select id=ededge><option value=4096>Original</option><option value=1440>1440p</option><option value=1080>1080p</option><option value=720>720p</option><option value=480>480p</option><option value=360>360p</option></select></label>
+ <label>Frame rate<select id=edfps><option>24</option><option>30</option><option>60</option><option>90</option><option>120</option></select></label>
+ <label>Bitrate ceiling <output id=readmbps></output></label><input type=range id=edmbps min=1 max=50 aria-label="Bitrate">
+ <small>Higher Mbps keeps more detail. Small limits lower bitrate automatically. Resolution never exceeds the crop.</small></div>
+ </div></div>
+ <div class="row cutFoot"><div class=fill><b id=dimensions></b>　<span id=sizeEstimate class=mint></span><small id=editMessage></small></div>
+ <div id=doneActions class=row hidden><button onclick="openResult(false)">Review edit</button><button onclick="openResult(true)">Share edit</button></div>
+ <button id=stopEdit hidden onclick="post('cancelExport')">Cancel export</button>
+ <button id=exportBtn class=primary onclick="exportEdit()">Export MP4</button></div>
+</dialog>
 <dialog id=theater>
-<div class="row spread"><h2 id=filmname class=clip></h2><button aria-label="Close player" onclick="$('theater').close()">✕</button></div>
+<div class="row spread"><h2 id=filmname class="clip fill"></h2><button id=editPlayer class=primary>Edit clip</button><button aria-label="Close player" onclick="$('theater').close()">✕</button></div>
 <video controls playsinline id=player></video>
 <p id=filmerror hidden>Windows couldn't preview this format. Try Open externally.</p>
 <div class="row toolbar"><button title="Previous" onclick="skipFilm(-1)">←</button><button title="Next" onclick="skipFilm(1)">→</button>
@@ -54,7 +100,7 @@ SOFTWARE.
 */
 /*INTRO*/
 const $=id=>document.getElementById(id),main=document.querySelector('main'),native=!!window.ipc;
-const paths={trash:'M3 6H21M9 6V3H15V6M5 6 6 21H18L19 6M10 10V17M14 10V17',
+const paths={edit:'M3 21 9 20 21 8 16 3 4 15ZM13 6 18 11M3 21H21',trash:'M3 6H21M9 6V3H15V6M5 6 6 21H18L19 6M10 10V17M14 10V17',
 Studio:'M3 10 12 3 21 10V21H15V14H9V21H3Z',Clips:'M4 5H20Q22 5 22 7V18Q22 20 20 20H4Q2 20 2 18V7Q2 5 4 5ZM10 9 16 12.5 10 16Z',Highlights:'M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',Overlay:'M2 5H22V19H2ZM13 8H19V12H13Z',Keybinds:'M2 5H22V19H2ZM6 9H6.1M10 9H10.1M14 9H14.1M18 9H18.1M6 12H6.1M10 12H10.1M14 12H14.1M18 12H18.1M8 15H16',Capture:'M3 6H15V18H3ZM15 10 21 7V17L15 14',sliders:'M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M9 4V8H13V4ZM14 10V14H18V10ZM6 16V20H10V16Z',off:'M12 2V11M6 5A9 9 0 1 0 18 5',min:'M4 12H20',max:'M5 5H19V19H5Z',hide:'M5 5 19 19M5 19 19 5',folder:'M2 6V19H22V7H12L10 4H2Z',save:'M4 10A8.5 8.5 0 1 1 5 17M4 4V10H10M12 8V13L15 15',target:'M12 4A8 8 0 1 0 12.01 4M12 1V7M12 17V23M1 12H7M17 12H23',signal:'M4 20V17M9 20V13M14 20V9M19 20V4',fps:'M2 12H7L10 4 14 20 17 12H22',play:'M6 4 20 12 6 20Z',share:'M9 15 15 9M12 6 14 4A4.24 4.24 0 0 1 20 10L18 12M6 12 4 14A4.24 4.24 0 0 0 10 20L12 18',mic:'M9 5A3 3 0 0 1 15 5V11A3 3 0 0 1 9 11ZM5 11A7 7 0 0 0 19 11M12 18V22',game:'M8 6H16Q20 6 21 13L22 17Q22 21 18 19L15 16H9L6 19Q2 21 2 17L3 13Q4 6 8 6ZM6 11H10M8 9V13M15 12H15.2M18 10H18.2'}
 const icon=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'
 const A=[[2,86],[42,13],[59,13],[73,86],[55,86],[47,39],[22,86]],F=[[34,86],[51,13],[100,13],[96,30],[65,30],[62,44],[88,44],[84,60],[58,60],[52,86]]
@@ -109,6 +155,9 @@ function live(){
  for(let [k,v] of Object.entries(values))document.querySelectorAll('[data-'+k+']').forEach(el=>el.textContent=v)
 }
 window.receive=v=>{
+ editorMessage(v)
+ if(v.pause)media.pause()
+ if(v.prefs)setRail(v.prefs.rail||'auto')
  if(v.pause){$("player").pause();document.querySelectorAll("#list video").forEach(v=>v.pause())}
  if(v.hud){Object.assign(hud,v.hud);if(!v.config)notice("HUD preferences applied")}
  if(v.prefs)Object.assign(prefs,v.prefs)
@@ -127,7 +176,7 @@ function go(to){selected.clear();unload();cancel();page=to;main.scrollTop=0;rend
 function ask(i){
  const f=s.files[i]
  $('description').textContent=f.name+' will be uploaded to Litterbox. Anyone with the link can view or copy the entire clip, including audio. The link expires in 24 hours.'
- $('upload').onclick=()=>{$('confirm').close();if(s.files[i]===f)post('share',f.key);else notice('The list changed. Select the clip again.')}
+ $('upload').onclick=()=>{$('confirm').close();if(s.files.some(x=>x.key===f.key))post('share',f.key);else notice('The list changed. Select the clip again.')}
  $('confirm').showModal()
 }
 let category='All',sortBy='Newest',gameFilter='',selected=new Set(),current='',limit=24,observer,displayed=[]
@@ -194,7 +243,7 @@ function clips(){
  <video muted playsinline preload=none data-i="${i}"></video><span class=play>${icon('play')}</span><span class=duration></span></button>
  ${home?'':`<input type=checkbox aria-label="Select clip" ${check?'checked':''} onchange="toggleSel(${i},this)">`}
  <div class="caption fill"><div class=clip title="${esc(f.name)}">${esc(f.name)}</div><small class=clip>${esc(f.folder)} · ${mb(f)} · ${new Date(f.time*1000).toLocaleDateString()}</small></div>
- <div class="row ops">${home||f.trash?'':`<button title="Favorite" class="${favorite(f)?'gold':''}" onclick="star(${i})">${favorite(f)?'★':'☆'}</button>`}
+ <div class="row ops">${f.trash?'':'<button class="doEdit" title="Edit clip" onclick="beginEdit('+i+')">'+icon('edit')+'</button>'}${home||f.trash?'':`<button title="Favorite" class="${favorite(f)?'gold':''}" onclick="star(${i})">${favorite(f)?'★':'☆'}</button>`}
  ${f.trash?`<button title="Open Trash folder" onclick="post('reveal',s.files[${i}].key)">${icon('folder')}</button>`:`<button class=share title="Share" onclick="ask(${i})">${icon('share')}${home?' Share':''}</button>`}
  ${home?'':`<button title="${f.trash?'Restore':'Move to Trash'}" class=move onclick="trashAction([s.files[${i}].key],${!!f.trash})">${f.trash?'Restore':icon('trash')}</button>`}</div></article>`
  }).join('')||'<p class=empty>'+ (category==='Trash'&&!home?'Trash is empty':q||gameFilter?'No matching clips':category==='Favorites'&&!home?'Star clips to find them here.':'Save a replay to see it here.')+'</p>'
@@ -217,6 +266,7 @@ function clips(){
 function preview(i){
  let f=s.files[i];if(!f)return
  document.querySelectorAll('#list video').forEach(v=>v.pause())
+ $('editPlayer').hidden=!!f.trash;$('editPlayer').onclick=()=>beginEdit(s.files.findIndex(x=>x.key===f.key))
  current=f.key
  let v=$('player')
  $('filmname').textContent=f.name
@@ -273,7 +323,7 @@ function render(){
  unload()
  $('app').classList.toggle('home',page==='Studio')
  $('advanced').classList.toggle('active',page==='Advanced')
- document.querySelector('nav').innerHTML=pages.map(n=>'<button aria-label="'+n+'" class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
+ document.querySelector('nav').innerHTML=pages.map((n,i)=>'<button title="'+['Replay and recording','View, edit and share clips','Kill markers and automatic clips','In-game status panel','Customize keyboard and mouse','Video quality and audio'][i]+' (Alt+'+(i+1)+')" aria-label="'+n+'" class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
  let c=draft,k=c.keys,body='',title=page,actions='<span class="pill mint"><i class=dot></i><span data-status></span></span>'
  if(page==='Studio'){
  const stat=(n,title,key)=>'<div class=stat>'+icon(n)+'<span class=fill>'+title+'</span><b data-'+key+'></b></div>'
@@ -334,6 +384,221 @@ function frame(now){
  else{$('load').hidden=true;water(t-10)}
  if(t>13.7)finish();else requestAnimationFrame(frame)
 }
+// The editor works in source pixels. Only even coordinates are sent to the NV12 encoder.
+const cut=$('cutter'),media=$('sourceVideo')
+let job=false,sourceClip=null,edit=null,undo=[],redo=[],drag=null,renderKey='',ready=false,stripVideo
+const even=n=>Math.floor(n/2)*2
+const between=(x,lo,hi)=>Math.min(hi,Math.max(lo,x))
+const seconds=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0')
+const tips={
+ Trim:'Drag the mint handles to keep a section. Click the filmstrip to seek. I and O set the start and end at the playhead.',
+ Crop:'Drag inside the frame to move it. Pull a corner for a free crop. The dimmed edges are left out of your export.',
+ Audio:'Adjust the mixed recording. Fades ramp the volume at each end. Mute removes the audio track entirely.',
+ Size:'Set a maximum file size or use a bitrate alone. Shorter clips leave more space for each frame. The original stays untouched.'
+}
+function switchTool(n){
+ for(let k in tips){$('pane'+k).hidden=k!==n;$('tab'+k).classList.toggle('on',k===n)}
+ $('toolTip').textContent=tips[n]
+}
+function beginEdit(i){
+ const f=s.files[i]
+ if(!f||f.trash)return
+ if($('theater').open)$('theater').close()
+ document.querySelectorAll('#list video').forEach(v=>v.pause())
+ sourceClip=f;ready=false;renderKey='';undo=[];redo=[];edit=null
+ $('editName').textContent=f.name;$('doneActions').hidden=true
+ $('editMessage').textContent='Reading video…';$('exportBtn').disabled=true
+ $('editWork').inert=true;cut.showModal();switchTool('Trim')
+ media.onloadedmetadata=()=>{
+  let d=media.duration,w=even(media.videoWidth),h=even(media.videoHeight)
+  if(!native&&!Number.isFinite(d)){media.currentTime=1e6;media.ondurationchange=()=>{if(Number.isFinite(media.duration)){media.ondurationchange=null;media.currentTime=0;media.onloadedmetadata()}};return}
+  if(!Number.isFinite(d)||d<.2||w<64||h<64){$('editMessage').textContent='This video is too short or too small.';return}
+  edit={start:0,end:d,x:0,y:0,w,h,volume:100,fadeIn:0,fadeOut:0,mb:0,mbps:8,fps:30,edge:1080,aspect:'Source'}
+  ready=true;$('editWork').inert=false;syncEdit();fitStage();sampleStrip()
+ }
+ media.onerror=()=>{if(cut.open)$('editMessage').textContent='Cannot decode this clip. Try an H.264 recording.'}
+ media.src=movie(f);media.load()
+}
+function sampleStrip(){
+ const strip=$('filmstrip');strip.replaceChildren()
+ const v=stripVideo=document.createElement('video')
+ v.muted=true;v.preload='metadata'
+ let i=0
+ v.onloadedmetadata=()=>{v.currentTime=v.duration/24}
+ v.onseeked=()=>{
+  if(v!==stripVideo||!cut.open)return
+  const c=document.createElement('canvas');c.width=112;c.height=68
+  c.getContext('2d').drawImage(v,0,0,112,68);strip.append(c)
+  if(++i<12)v.currentTime=(i+.5)*v.duration/12
+  else stop(v)
+ }
+ v.src=media.src
+}
+function fitStage(){
+ if(!ready)return
+ const box=$('editStage'),k=Math.min(box.clientWidth/media.videoWidth,box.clientHeight/media.videoHeight)
+ $('sourceBox').style.cssText='width:'+media.videoWidth*k+'px;height:'+media.videoHeight*k+'px'
+}
+new ResizeObserver(fitStage).observe($('editStage'))
+function checkpoint(){
+ if(!edit||job)return
+ const snapshot=JSON.stringify(edit)
+ if(undo.at(-1)!==snapshot){undo.push(snapshot);if(undo.length>60)undo.shift()}
+ redo=[]
+}
+function historyStep(src,dst){
+ if(!src.length||job||!ready)return
+ dst.push(JSON.stringify(edit));edit=JSON.parse(src.pop());syncEdit()
+}
+function change(k,x){if(!ready||job)return;checkpoint();edit[k]=x;syncEdit()}
+function aspect(name){
+ checkpoint()
+ let w=even(media.videoWidth),h=even(media.videoHeight),ratio={'16:9':16/9,'9:16':9/16,'1:1':1,'4:5':.8}[name]
+ if(ratio){if(w/h>ratio)w=even(h*ratio);else h=even(w/ratio)}
+ if(Math.min(w,h)<64)return
+ Object.assign(edit,{w,h,x:even((media.videoWidth-w)/2),y:even((media.videoHeight-h)/2),aspect:name});syncEdit()
+}
+function trim(which,t){
+ if(!ready||job||!Number.isFinite(t))return
+ media.pause()
+ edit[which]=which==='start'?between(t,0,edit.end-.2):between(t,edit.start+.2,media.duration)
+ media.currentTime=which==='end'?Math.max(edit.start,edit.end-.04):edit.start;syncEdit()
+}
+function mark(which){checkpoint();trim(which,media.currentTime)}
+function drawClock(){
+ if(!ready)return
+ const t=media.currentTime
+ $('playhead').style.left=100*t/media.duration+'%'
+ $('nowLabel').textContent=seconds(t)+' / '+seconds(media.duration)
+ if(!media.paused&&t>=edit.end){media.pause();media.currentTime=edit.start}
+ let gain=edit.volume/100
+ if(edit.fadeIn)gain*=between((t-edit.start)/edit.fadeIn,0,1)
+ if(edit.fadeOut)gain*=between((edit.end-t)/edit.fadeOut,0,1)
+ media.volume=between(gain,0,1)
+}
+function playCut(){
+ if(!ready)return
+ if(!media.paused)return media.pause()
+ if(media.currentTime<edit.start||media.currentTime>=edit.end-.05)media.currentTime=edit.start
+ media.play().catch(()=>{})
+}
+media.ontimeupdate=drawClock
+media.onplay=()=>{$('playCut').textContent='Ⅱ';function tick(){if(!media.paused){drawClock();requestAnimationFrame(tick)}}tick()}
+media.onpause=()=>{$('playCut').textContent='▶'}
+media.onended=()=>{if(edit)media.currentTime=edit.start}
+function syncEdit(){
+ if(!ready)return
+ const e=edit,w=media.videoWidth,h=media.videoHeight,d=media.duration,len=e.end-e.start
+ const scale=Math.min(1,e.edge/Math.min(e.w,e.h),4096/Math.max(e.w,e.h))
+ e.width=even(e.w*scale);e.height=even(e.h*scale)
+ $('cropBox').style.cssText='left:'+100*e.x/w+'%;top:'+100*e.y/h+'%;width:'+100*e.w/w+'%;height:'+100*e.h/h+'%'
+ $('kept').style.cssText='left:'+100*e.start/d+'%;width:'+100*len/d+'%'
+ $('startVal').value=e.start.toFixed(2);$('endVal').value=e.end.toFixed(2)
+ $('cropRead').textContent=e.w+' × '+e.h+' px'
+ $('length').textContent=seconds(len)+' selected'
+ $('dimensions').textContent=e.width+' × '+e.height+'  ·  '+e.fps+' fps'
+ for(const k of ['volume','fadeIn','fadeOut','mbps','mb','edge','fps']){
+   if(document.activeElement!==$('ed'+k)||$('ed'+k).type!=='number')$('ed'+k).value=e[k]
+   if($('read'+k))$('read'+k).textContent=e[k]+({volume:'%',mbps:' Mbps'}[k]||' s')
+ }
+ document.querySelectorAll('[data-ratio]').forEach(b=>b.classList.toggle('on',b.dataset.ratio===e.aspect))
+ document.querySelectorAll('[data-budget]').forEach(b=>b.classList.toggle('on',+b.dataset.budget===e.mb))
+ let audio=e.volume ? .128 : 0,rate=e.mb?Math.min(e.mbps,e.mb*7.36/len-audio):e.mbps
+ let ok=rate>=.1&&e.mb>=0&&e.mb<=4000&&Math.min(e.width,e.height)>=64&&len>=.19999
+ $('sizeEstimate').textContent=ok?'≈ '+((rate+audio)*len/8).toFixed(1)+' MB'+(e.mb?'  /  '+e.mb+' MB max':''):'Limit too small'
+ $('exportBtn').disabled=job||!ok
+ $('undoBtn').disabled=!undo.length;$('redoBtn').disabled=!redo.length
+ if(!job){$('editMessage').textContent=!ok?'Raise the MB limit or shorten your selection.':rate<1.5?'Low bitrate. Try 480p or a shorter trim.':'A new MP4 will be saved beside the original.';$('doneActions').hidden=true}
+ drawClock()
+}
+function startDrag(e,type){
+ if(!ready||job||e.button!==0)return
+ e.preventDefault()
+ const el=e.currentTarget
+ el.setPointerCapture(e.pointerId)
+ const rect=$(type==='crop'?'sourceBox':'track').getBoundingClientRect()
+ const part=e.target.dataset.part
+ drag={rect,type,part,initial:{...edit},x:e.clientX,y:e.clientY}
+ if(type==='crop'||part)checkpoint()
+ if(type==='crop')switchTool('Crop')
+ else {switchTool('Trim');media.pause();dragEdit(e)}
+}
+function dragEdit(e){
+ if(!drag)return
+ let {rect,type,part,initial:a,x,y}=drag
+ if(type==='track'){
+  let t=between((e.clientX-rect.left)/rect.width,0,1)*media.duration
+  if(part)trim(part,t);else{media.currentTime=t;drawClock()}
+  return
+ }
+ let W=even(media.videoWidth),H=even(media.videoHeight),dx=even((e.clientX-x)*W/rect.width),dy=even((e.clientY-y)*H/rect.height)
+ if(!part){edit.x=between(a.x+dx,0,W-a.w);edit.y=between(a.y+dy,0,H-a.h)}
+ else{
+  let r=a.x+a.w,b=a.y+a.h
+  if(part.includes('w'))edit.x=between(a.x+dx,0,r-64)
+  if(part.includes('n'))edit.y=between(a.y+dy,0,b-64)
+  edit.w=part.includes('e')?between(a.w+dx,64,W-a.x):r-edit.x
+  edit.h=part.includes('s')?between(a.h+dy,64,H-a.y):b-edit.y
+  edit.aspect='Free'
+ }
+ syncEdit()
+}
+for(const [el,type] of [[$('cropBox'),'crop'],[$('track'),'track']]){
+ el.onpointerdown=e=>startDrag(e,type);el.onpointermove=dragEdit;el.onlostpointercapture=()=>drag=null
+}
+for(let k of ['volume','fadeIn','fadeOut','mbps','mb','edge','fps']){
+ const el=$('ed'+k)
+ el.onfocus=checkpoint;el.onpointerdown=checkpoint
+ el.oninput=()=>{edit[k]=+el.value;syncEdit()}
+}
+function exportEdit(){
+ if(!native)return notice('Export is available in the Windows app')
+ if(job||!ready||$('exportBtn').disabled)return
+ media.pause();job=true;$('editWork').inert=true;$('exportBtn').hidden=true;$('stopEdit').hidden=false;$('doneActions').hidden=true
+ $('editMessage').textContent='Starting export…'
+ post('export',sourceClip.key,edit)
+}
+function editorMessage(v){
+ if(!job)return
+ if(v.progress!=null)$('editMessage').textContent='Exporting  ·  '+v.progress+'%  ·  Keep Afterframe open'
+ if(!(v.exportError||v.exported||v.error))return
+ job=false;$('stopEdit').hidden=true;$('exportBtn').hidden=false;$('editWork').inert=false
+ $('editMessage').textContent=v.exportError||v.error||'Saved  ·  '+v.exported+'.mp4'
+ if(v.exported){
+  let f=s.files.find(f=>f.name===v.exported&&f.folder===v.folder)
+  renderKey=f?.key;$('doneActions').hidden=!renderKey
+ }
+}
+function openResult(share){
+ const i=s.files.findIndex(f=>f.key===renderKey)
+ if(i<0){$('editMessage').textContent='Refresh Clips to find the edit.';return}
+ cut.close();category='All';gameFilter='';go('Clips')
+ if(share)ask(i);else preview(i)
+}
+function closeEdit(){if(job){$('editMessage').textContent='Cancel export first or wait for it to finish.';return}cut.close()}
+cut.oncancel=e=>{if(job)e.preventDefault()}
+cut.onclose=()=>{ready=false;media.onerror=null;stop(media);if(stripVideo)stop(stripVideo);stripVideo=null}
+cut.onkeydown=e=>{
+ if(!ready||job||['SELECT','INPUT'].includes(e.target.tagName))return
+ if(e.ctrlKey&&e.key.toLowerCase()==='z'){e.preventDefault();historyStep(undo,redo)}
+ if(e.key.toLowerCase()==='i')mark('start')
+ if(e.key.toLowerCase()==='o')mark('end')
+ if(e.code==='Space'){e.preventDefault();playCut()}
+}
+function setRail(mode){
+ $('app').dataset.rail=mode
+ $('railBtn').title=mode==='wide'?'Collapse navigation':'Expand navigation'
+}
+function railToggle(){
+ const mode=document.querySelector('aside').offsetWidth>100?'small':'wide'
+ setRail(mode);setPref('rail',mode)
+}
+$('railBtn').onclick=railToggle
+document.addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]')||listening>=0||!$('intro').hidden)return
+ if(e.altKey&&/^[1-7]$/.test(e.key)){e.preventDefault();go([...pages,'Advanced'][+e.key-1])}
+})
+
 if(native){post('ready');if(window.intro!==false)requestAnimationFrame(frame);else finish()}
 else{document.body.classList.add('demo');$('intro').hidden=true;receive({on:true,game:'Roblox',fps:60,kills:8,latency:'32 ms',connection:'Waiting for CS2',config:{keys:['Ctrl+F10','Ctrl+F9','LMB+RMB+MMB','Ctrl+Shift+F12','Ctrl+Shift+F5','Ctrl+Shift+F4','Ctrl+Shift+F3','Ctrl+F6','Ctrl+F8','Ctrl+F7','Ctrl+Shift+F2','Ctrl+Shift+F1'],rate:60,seconds:60,size:1080,mbps:20,pc:true,mic:true,clip:true,ping:true},files:[{name:'Last round comeback',folder:'Roblox',mb:86,time:1798794000},{name:'Overtime • 1v3',folder:'Counter-Strike 2',mb:102,time:1798793200}]})}
 </script></html>
