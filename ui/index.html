@@ -1,1 +1,155 @@
-<button onclick="ipc.postMessage(JSON.stringify({cmd:&quot;advanced&quot;}))">Open advanced settings</button>
+<!doctype html><html lang=en><meta charset=utf-8>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>Afterframe</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;color:#f4f6ff;--soft:#b0b6cd;--mint:#83f6dd;--line:#e1faff21;--veil:linear-gradient(117deg,#d3efff12,#cfdfff05);user-select:none;overflow:hidden;background:radial-gradient(ellipse at 82% 4%,#664dab4a,transparent 58%),radial-gradient(ellipse at 10% 80%,#14899236,transparent 53%),#090e1bba}
+body.demo{background:radial-gradient(ellipse at 82% 4%,#483871,transparent 58%),radial-gradient(ellipse at 10% 80%,#16404a,transparent 53%),#0e1424}
+button,input,select{font:inherit;color:inherit;border-radius:12px;border:1px solid var(--line);background:#efffff0c;padding:10px 16px;min-width:0}button{cursor:pointer;transition:.23s;display:inline-flex;align-items:center;justify-content:center;gap:10px;font-weight:500;white-space:nowrap}button:hover{background-color:#ddfaff21;transform:translateY(-1px)}button:active{transform:scale(.96)}button:disabled{opacity:.45;cursor:default}input,select,option{background:#1b2334}svg{width:19px;height:19px;flex:none;vertical-align:middle}h1,h2,h3,p{margin:0}h1{font-size:32px;font-weight:600;letter-spacing:-1.4px}h2{font-size:19px;font-weight:550;letter-spacing:-.45px}p,small{color:var(--soft)}small{font-size:12px}b{font-weight:600}.row,header,.item{display:flex;align-items:center;gap:12px}.spread,.item{justify-content:space-between}.fill{flex:1;min-width:0}.plain,nav button,.win button{background:none;border:none;color:var(--soft)}.mint{color:var(--mint)}.primary{background:linear-gradient(111deg,#a1ffeb,#72e3d7);color:#092827;font-weight:650;border-color:#dfffff66}.primary:hover{filter:brightness(1.1)}
+#app{display:grid;grid-template-columns:206px 1fr;grid-template-rows:60px 1fr;height:100vh;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+header{grid-column:span 2;padding:0 16px 0 23px;border-bottom:1px solid #ffffff0d;background:#0b10251c}.logo{font-size:19px;letter-spacing:-.7px;gap:9px}.logo svg{width:34px;height:34px}.win{gap:0}.win button{padding:9px 14px}.win button:last-child:hover{background:#e65369;color:white}.win svg{width:15px;height:15px}
+aside{display:flex;flex-direction:column;padding:24px 15px 15px;border-right:1px solid #ffffff10;background:#080e1b29;overflow:auto}nav button,aside>.plain{width:100%;justify-content:flex-start;padding:12px 14px;margin-bottom:4px;gap:13px}nav .active{background:linear-gradient(105deg,#70ffe524,#79d6fc0c);box-shadow:inset 0 0 0 1px #91ffed2b;color:var(--mint)}.cap{font-size:10px;letter-spacing:1.7px;text-transform:uppercase;font-weight:650;color:var(--soft)}aside .cap{margin:5px 14px 15px}main{overflow:auto;padding:22px 32px 30px;scrollbar-width:thin;scrollbar-color:#ffffff25 transparent}
+main>section{animation:in .48s cubic-bezier(.18,.8,.24,1)}@keyframes in{from{opacity:0;transform:translateY(13px);filter:blur(4px)}}.glass{background:var(--veil);border:1px solid var(--line);box-shadow:inset 0 1px #fff1,0 14px 28px #05082016;backdrop-filter:blur(24px);border-radius:22px;overflow:hidden}.hero{position:relative;background:#080e1abb;margin:18px 0;isolation:isolate;padding:25px 28px}.hero canvas,.showcase canvas{position:absolute;width:100%;height:100%;inset:0;z-index:-1}.hero:before{position:absolute;inset:0;content:"";background:linear-gradient(90deg,#0f1a29f2,#101b2ab0 36%,transparent 71%);z-index:0}.hero>*:not(canvas){position:relative}.time{font-size:54px;font-weight:550;letter-spacing:-2.8px;line-height:1.2;margin:7px 0 3px;font-variant-numeric:tabular-nums}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:0 0 13px currentColor}.pill,kbd{display:inline-flex;align-items:center;gap:9px;border-radius:20px;padding:7px 13px;font-size:12px;background:#121c2d61;border:1px solid var(--line);backdrop-filter:blur(18px)}kbd{font:12px "Segoe UI",sans-serif;padding:3px 8px;border-radius:7px;background:#0002;border-color:#ffffff26}.primary kbd{background:#074c451b;border-color:#004e481c}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.box{padding:20px 22px}.item{padding:14px 0;border-bottom:1px solid #ffffff12}.item:last-child{border:none;padding-bottom:2px}.item small{display:block;margin-top:3px}.icon{color:var(--mint);display:grid;place-items:center;border-radius:13px;width:41px;height:41px;background:#7affec14;flex:none}.metrics{display:flex;gap:0;margin:0 0 22px}.metrics>div{flex:1;padding:16px 20px;display:flex;gap:12px;align-items:center}.metrics>div+div{border-left:1px solid var(--line)}.metrics b{font-size:20px;line-height:1.18;display:block}.clip{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.switch{width:43px;height:24px;padding:3px;display:block;border-radius:18px;background:#ffffff1a}.switch:before{content:"";display:block;background:#d0d7eb;width:16px;height:16px;border-radius:50%;transition:.25s}.switch.yes{background:#80f4db}.yes:before{transform:translateX(18px);background:#0b3934}.showcase{position:relative;isolation:isolate;display:grid;place-items:center;min-height:235px;margin:16px 0}.hud{background:#0d172dbb;width:352px;padding:16px 19px;border-radius:17px}.binding{padding:8px 11px}.binding.active{border-color:var(--mint)}.foot{margin:17px 0;position:sticky;bottom:0;z-index:2}.foot button{box-shadow:0 8px 22px #090e2288}.pop{position:fixed;bottom:28px;left:50%;transform:translateX(-50%);background:#19283a;padding:14px 18px;z-index:9;box-shadow:0 14px 40px #0006;border-radius:16px;border:1px solid var(--line)}[hidden]{display:none!important}
+#intro{position:fixed;inset:0;background:radial-gradient(ellipse at center,#19283e,#080d19 72%);z-index:20;transition:opacity .5s}#water{width:100%;height:100%}#skip{position:absolute;bottom:25px;right:25px}.bar{width:200px;height:3px;border-radius:6px;background:#ffffff17;overflow:hidden;margin:13px auto}.bar i{display:block;height:100%;background:linear-gradient(90deg,#72f5dc,#b9a5ff)}#load{position:absolute;top:60%;width:100%;text-align:center}
+@media(max-width:1020px){#app{grid-template-columns:168px 1fr}aside{padding:17px 8px}main{padding:17px}.box,.metrics>div{padding:14px}.metrics .icon{display:none}.grid{gap:10px}}@media(max-width:850px){#app{grid-template-columns:65px 1fr}aside span,aside .cap{display:none}aside button{justify-content:center}.grid{grid-template-columns:1fr}.hero{padding:20px}.row{gap:8px}}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<div id=app><header><b class="row logo" id=brand></b><div class=fill id=drag style="height:100%"></div><div class="win row" id=win></div></header><aside><div class=cap>Workspace</div><nav></nav><div class=fill></div><button class=plain id=advanced></button><button class=plain id=quit></button></aside><main></main></div>
+<div class=pop hidden id=toast></div><div id=intro><canvas id=water></canvas><div id=load><span class=cap>Preparing Afterframe</span><div class=bar><i></i></div></div><button class=plain id=skip>Skip intro　Esc</button></div>
+<script>
+/*INTRO*/
+const $=id=>document.getElementById(id),main=document.querySelector('main'),native=!!window.ipc;
+const paths={
+Studio:'M3 10 12 3 21 10V21H15V14H9V21H3Z',Clips:'M4 5H20Q22 5 22 7V18Q22 20 20 20H4Q2 20 2 18V7Q2 5 4 5ZM10 9 16 12.5 10 16Z',Highlights:'M12 2 15 9 22 12 15 15 12 22 9 15 2 12 9 9Z',Overlay:'M2 5H22V19H2ZM13 8H19V12H13Z',Keybinds:'M2 5H22V19H2ZM6 9H6.1M10 9H10.1M14 9H14.1M18 9H18.1M6 12H6.1M10 12H10.1M14 12H14.1M18 12H18.1M8 15H16',Capture:'M3 6H15V18H3ZM15 10 21 7V17L15 14',sliders:'M3 6H9M13 6H21M3 12H14M18 12H21M3 18H6M10 18H21M9 4V8H13V4ZM14 10V14H18V10ZM6 16V20H10V16Z',off:'M12 2V11M6 5A9 9 0 1 0 18 5',min:'M4 12H20',max:'M5 5H19V19H5Z',hide:'M5 5 19 19M5 19 19 5',folder:'M2 6V19H22V7H12L10 4H2Z',save:'M4 10A8.5 8.5 0 1 1 5 17M4 4V10H10M12 8V13L15 15',target:'M12 4A8 8 0 1 0 12.01 4M12 1V7M12 17V23M1 12H7M17 12H23',signal:'M4 20V17M9 20V13M14 20V9M19 20V4',fps:'M2 12H7L10 4 14 20 17 12H22',play:'M6 4 20 12 6 20Z',share:'M9 15 15 9M12 6 14 4A4.24 4.24 0 0 1 20 10L18 12M6 12 4 14A4.24 4.24 0 0 0 10 20L12 18',mic:'M9 5A3 3 0 0 1 15 5V11A3 3 0 0 1 9 11ZM5 11A7 7 0 0 0 19 11M12 18V22',game:'M8 6H16Q20 6 21 13L22 17Q22 21 18 19L15 16H9L6 19Q2 21 2 17L3 13Q4 6 8 6ZM6 11H10M8 9V13M15 12H15.2M18 10H18.2'}
+const icon=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'
+const A=[[2,86],[42,13],[59,13],[73,86],[55,86],[47,39],[22,86]],F=[[34,86],[51,13],[100,13],[96,30],[65,30],[62,44],[88,44],[84,60],[58,60],[52,86]]
+const monogram='<svg viewBox="0 0 104 100"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ecffff"/><stop offset=".65" stop-color="#69f2db"/><stop offset="1" stop-color="#51aafb"/></linearGradient></defs><polygon points="'+A.join(' ')+'" fill="url(#g)"/><polygon points="'+F.join(' ')+'" fill="#c2aaff" style="mix-blend-mode:screen"/></svg>'
+$('brand').innerHTML=monogram+'Afterframe'
+function post(cmd,id=0,data){if(native)window.ipc.postMessage(JSON.stringify({cmd,id,data}));else if(cmd==='save'){s.config=data;notice('Preview changes applied')}else if(cmd==='action'){if(id===13)s.kills++;if(id===14)s.kills=0;if(id===2)s.recording=!s.recording;live()}}
+$('win').innerHTML=['min','max','hide'].map(n=>'<button title="'+(n==='hide'?'Hide to tray':n)+'" onclick="post(\''+n+'\')">'+icon(n)+'</button>').join('')
+$('drag').onmousedown=e=>{if(!e.button)post('drag')};$('drag').ondblclick=()=>post('max')
+$('advanced').innerHTML=icon('sliders')+'<span>Advanced</span>';$('advanced').onclick=()=>post('advanced')
+$('quit').innerHTML=icon('off')+'<span>Quit app</span>';$('quit').onclick=()=>post('action',5)
+const clamp=x=>Math.max(0,Math.min(1,x)),smooth=x=>clamp(x)**2*(3-2*clamp(x)),tau=2*Math.PI
+function water(t){
+ const el=$('water'),w=el.width=innerWidth*1.5,h=el.height=innerHeight*1.5,c=el.getContext('2d'),scale=Math.min(w,h)/345
+ c.translate(w/2,h/2-12*scale);c.scale(scale,scale)
+ const u=smooth(t/2.3),q=smooth((t-1.05)/1.45),fade=smooth((t-2.2)/.7)
+ c.globalAlpha=clamp((t+.1)*3)
+ for(let j=0;j<2;j++){
+ const sign=j?1:-1,poly=j?F:A,base=j?'#af94ff':'#61ffdf',cx=sign*(1-u)*200,cy=sign*Math.sin(u*tau)*32
+ const grad=c.createLinearGradient(-30,-40,28,39);['#edffff',base,j?'#716be1':'#189cab',base,'#efffff'].forEach((color,i)=>grad.addColorStop(i/4,color))
+ c.globalCompositeOperation='screen'
+ for(let i=0;i<42;i++){
+ let f=i/41,amp=(1-q)*(4+11*Math.sin(f*3)),y=cy+(f-.5)*24*(1-q)
+ c.beginPath();c.moveTo(sign*345,sign*(45+f*66));c.bezierCurveTo(sign*203,sign*(-140+f*60),cx+sign*76,y+sign*(110*Math.sin(t*3+f*.7)),cx,y)
+ c.lineWidth=(.25+amp*.06);c.strokeStyle=base;c.globalAlpha=(1-q)*(.11+.34*f)*smooth(t*3);c.stroke()
+ }
+ c.globalAlpha=smooth(t*3);c.beginPath()
+ for(let i=0;i<poly.length;i++)for(let k=0;k<24;k++){
+ let f=k/24,a=poly[i],b=poly[(i+1)%poly.length],r=(i+f)/poly.length*tau,rad=18+Math.sin(r*3+t*6)*3+Math.sin(r*5-t*4)*2,x=a[0]+(b[0]-a[0])*f-50,y=a[1]+(b[1]-a[1])*f-50
+ c.lineTo(cx+q*x+(1-q)*(Math.cos(r)*rad*1.55+Math.sin(2*r+5*t)*5),cy+q*y+(1-q)*Math.sin(r)*rad)
+ }
+ c.closePath();c.shadowBlur=18*(1-q);c.shadowColor=base;c.fillStyle=grad;c.fill();c.shadowBlur=0;c.strokeStyle='#ffffff8a';c.lineWidth=.55;c.stroke()
+ for(let i=0;i<24;i++){let a=i*2.4+t*1.5,r=(1-q)*(26+i*2);c.beginPath();c.arc(cx+Math.cos(a)*r,cy+Math.sin(a)*r,.1+(1-q)*(i%5)*.55,0,tau);c.fill()}
+ }
+ c.globalAlpha=fade;c.fillStyle='white';c.font='600 17px Segoe UI';c.textAlign='center';c.fillText('Afterframe',0,65+5*(1-fade))
+}
+function ribbon(canvas){
+ if(!canvas)return
+ const w=canvas.width=1700,h=canvas.height=510,c=canvas.getContext('2d')
+ c.scale(w/1000,h/300)
+ for(let j=0;j<3;j++)for(let i=0;i<370;i++){
+ let v=i/370,g=c.createLinearGradient(340,300,1010,0)
+ ;(j===1?['#201967','#8352ea','#dac7ff','#6950d9','#2e247c']:['#0c2864','#3c87e0','#9dfcef','#20cdb8','#282259']).forEach((a,k)=>g.addColorStop(k/4,a))
+ c.strokeStyle=g;c.lineWidth=i%19===0?1.25:.85;c.globalAlpha=.045+.52*v**6+.09*Math.sin(v*7)**2
+ c.beginPath();c.moveTo(-10,250+v*50)
+ if(!j)c.bezierCurveTo(600,390-v*100,620,-300+v*320,1080,100-v*220)
+ if(j===1)c.bezierCurveTo(750,-60+v*450,650,460-v*480,1060,-90+v*290)
+ if(j===2)c.bezierCurveTo(430,540-v*100,600,390-v*470,1080,130+v*230)
+ c.stroke()
+ }
+}
+let s={files:[]},draft,page='Studio',listening=-1,buttons=0,timeout
+const pages=['Studio','Clips','Highlights','Overlay','Keybinds','Capture'],labels=['Save replay','Start / stop recording','Mark kill','Reset kills','Show / hide HUD','Move HUD','Compact HUD','Mute microphone','Recorder power','Discord copy','Open folder','Open dashboard']
+const esc=t=>String(t).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const btn=(id,text,n='',cl='')=>'<button class="'+cl+'" onclick="post(\'action\','+id+')">'+(n?icon(n):'')+text+'</button>'
+function notice(t){clearTimeout(timeout);$('toast').textContent=t;$('toast').hidden=false;timeout=setTimeout(()=>$('toast').hidden=true,4000)}
+function live(){
+ let values={game:s.game||'Desktop',fps:s.fps,latency:s.latency,kills:s.kills,status:s.recording?'Recording':s.on?'Replay on':'Capture off',rec:s.recording?'Stop recording':'Record',mic:s.muted?'Unmute':'Mute',connection:s.connection,upload:s.busy?'Uploading…':''}
+ for(let [k,v] of Object.entries(values))document.querySelectorAll('[data-'+k+']').forEach(el=>el.textContent=v)
+}
+window.receive=v=>{
+ Object.assign(s,v)
+ if(v.config){draft=structuredClone(v.config);render()}
+ if(v.files)clips()
+ if(v.error)notice(v.error)
+ if(v.link){if(v.link.startsWith('https://litter.catbox.moe/')){
+ let el=$('toast');clearTimeout(timeout);el.hidden=false;el.innerHTML='24-hour link　<input readonly size=40> <button onclick="this.parentNode.hidden=true">Done</button>';let i=el.querySelector('input');i.value=v.link;i.select();document.execCommand('copy')
+ }else notice(v.link)}
+ live()
+}
+function go(to){cancel();page=to;main.scrollTop=0;render();if(['Studio','Clips'].includes(to))post('refresh')}
+function clips(){
+ if(!$('list'))return
+ let q=($('search')?.value||'').toLowerCase(),items=s.files.map((f,i)=>({...f,i})).filter(f=>(f.name+' '+f.folder).toLowerCase().includes(q))
+ $('list').innerHTML=items.slice(0,page==='Studio'?2:200).map(f=>'<div class="item"><button class=icon title="Play clip" onclick="post(\'play\','+f.i+')">'+icon('play')+'</button><div class=fill><div class=clip>'+esc(f.name)+'</div><small>'+esc(f.folder)+'　·　'+f.mb+' MB　·　'+new Date(f.time*1000).toLocaleDateString()+'</small></div><button title="Create a public 24-hour link" onclick="post(\'share\','+f.i+')">'+icon('share')+' Share</button></div>').join('')||'<p style="padding:22px 0">'+(q?'No matching clips':'Save a replay to see it here.')+'</p>'
+}
+const toggle=(id,title,desc='')=>'<div class=item><div>'+title+'<small>'+desc+'</small></div><button role=switch aria-label="'+title+'" aria-checked="'+draft[id]+'" class="switch '+(draft[id]?'yes':'')+'" onclick="draft[\''+id+'\']=!draft[\''+id+'\'];this.classList.toggle(\'yes\');this.setAttribute(\'aria-checked\',draft[\''+id+'\'])"></button></div>'
+const select=(id,title,opts)=>'<div class=item>'+title+'<select onchange="draft[\''+id+'\']=+this.value">'+[...new Set([...opts,draft[id]])].map(n=>'<option '+(draft[id]===n?'selected':'')+' value="'+n+'">'+(n||'Native')+'</option>').join('')+'</select></div>'
+const metric=(n,title,key)=>'<div><span class=icon>'+icon(n)+'</span><div><small>'+title+'</small><b data-'+key+'></b></div></div>'
+function render(){
+ document.querySelector('nav').innerHTML=pages.map(n=>'<button class="'+(page===n?'active':'')+'" onclick="go(\''+n+'\')">'+icon(n)+'<span>'+n+'</span></button>').join('')
+ let c=draft,k=c.keys,body='',title=page,actions='<span class="pill mint"><i class=dot></i><span data-status></span></span>'
+ if(page==='Studio'){
+ title='Capture studio';actions='<span class="pill clip" style="max-width:45%">'+icon('game')+'<span data-game class=clip></span></span>'+btn(3,'','folder')
+ body=`<div class="hero glass"><canvas id=silk></canvas><div class="row mint"><i class=dot></i><b data-status></b></div><div class=time>${String(Math.floor(c.seconds/60)).padStart(2,'0')}:${String(c.seconds%60).padStart(2,'0')}</div><p>Replay length　 ·　 ${c.size?c.size+'p':'Native'} / ${c.rate} FPS　 ·　 ${c.codec?'HEVC':'H.264'}</p>
+ <div class=row style="margin-top:23px">${btn(1,'Save replay <kbd>'+esc(k[0])+'</kbd>','save','primary')}${btn(2,'<span data-rec></span>','Capture')}${btn(9,'','mic')}</div></div>
+ <div class="glass metrics">${metric('fps','Capture FPS','fps')}${metric('signal','Network RTT','latency')}${metric('target','Session kills','kills')}<div>${btn(13,'Mark kill','target')}</div></div>
+ <div class="row spread"><h2>Recent clips</h2><button class=plain onclick="go('Clips')">View library　→</button></div><div id=list></div>`
+ }
+ if(page==='Clips'){title='Clip library';actions=btn(7,'Discord copy')+btn(3,'Folder','folder');body=`<div class=row style="margin:18px 0"><input class=fill placeholder="Search by game or clip name" id=search oninput=clips()><button onclick="post('refresh')">Refresh</button></div><p>Last 200 clips · Share creates a public Litterbox link for 24 hours after confirmation. <span data-upload></span></p><div id=list></div>`}
+ if(page==='Keybinds'){body=`<p style="margin:14px 0">Select a shortcut, then press a key or hold mouse buttons together. Release to set. Esc cancels.</p><div class="grid">${[0,6].map(start=>'<div class="glass box">'+labels.slice(start,start+6).map((l,i)=>'<div class=item>'+l+'<button class=binding id=b'+(i+start)+' onclick="listen('+(i+start)+')">'+esc(k[i+start])+'</button></div>').join('')+'</div>').join('')}</div><p style="margin-top:14px">Mouse chords work in detected games. Try MMB + RMB + LMB. Normal clicks still reach your game.</p>`}
+ if(page==='Highlights')body=`<div class="hero glass"><canvas id=silk></canvas><span class=cap>Session kills</span><div class=time data-kills></div><div class=row style="margin-top:16px">${btn(13,'Mark kill','target','primary')}${btn(14,'Reset')}</div></div><div class="grid"><div class="glass box"><h2>Highlights</h2>${toggle('clip','Clip each kill','Nearby kills share a replay with 2 seconds of follow-up.')}${toggle('gsi','Counter-Strike 2','Local game events · <span data-connection></span>')}<p style="margin-top:14px">For Roblox and other games, press ${esc(k[2])} to mark a kill.</p></div><div class="glass box"><h2>Connect CS2</h2><p style="margin:12px 0">Export the config and copy it into your Counter-Strike installation under game\\csgo\\cfg. Enable Counter-Strike 2 here, apply and restart the game. Only your own kill increases count.</p><button onclick="post('gsi')">Export CS2 config</button></div></div>`
+ if(page==='Overlay')body=`<div class="glass showcase"><canvas id=silk></canvas><div class="glass hud"><div class="row spread"><b>AFTERFRAME</b><b class=mint data-status></b></div><p style="margin:6px 0">${c.seconds}s target　/　${c.rate} fps　/　Mic ${c.mic?'on':'off'}</p><div class=mint><span data-kills></span> kills　·　<span data-fps></span> capture FPS　·　<span data-latency></span></div></div></div><div class=row>${btn(10,'Toggle HUD','Overlay','primary')}${btn(11,'Next corner')}${btn(12,'Compact / full')}</div><div class="glass box" style="margin-top:18px"><h2>Performance</h2>${toggle('ping','Network latency','TCP round trip to 1.1.1.1 every 5 seconds. Game latency may differ.')}<p style="margin-top:14px">Capture FPS measures encoded frames. Use borderless mode for the click-through overlay.</p></div>`
+ if(page==='Capture')body=`<div class=row style="margin:18px 0"><button onclick="preset(720,30,6)">Low impact</button><button onclick="preset(1080,60,20)">Balanced</button><button onclick="preset(1440,60,38)">High detail</button></div><div class=grid><div class="glass box"><h2>Video</h2>${select('size','Resolution (p)',[0,720,1080,1440])}${select('rate','Frame rate',[30,60,90,120,144])}${select('mbps','Bitrate (Mbps)',[6,10,15,20,30,38,50])}${select('seconds','Replay (seconds)',[15,30,60,90,120,300,600,1200])}${toggle('codec','HEVC')}${toggle('cursor','Capture cursor')}</div><div class="glass box"><h2>Audio & startup</h2>${toggle('mic','Microphone')}${toggle('pc','System audio')}${toggle('gameAudio','Game audio only')}${toggle('auto','Auto-start on game detection')}${toggle('startup','Start with Windows')}<p style="margin-top:20px">Open Advanced for microphone devices, separate audio, monitor, storage and custom video sizes.</p></div></div>`
+ main.innerHTML='<section><div class="row spread"><h1>'+title+'</h1><div class=row>'+actions+'</div></div>'+body+(!['Studio','Clips'].includes(page)?'<div class="row foot"><button class=primary onclick="apply()">Apply changes</button><small>Restarts capture and clears the replay buffer.</small></div>':'')+'</section>'
+ ribbon($('silk'));clips();live()
+}
+function preset(size,rate,mbps){Object.assign(draft,{size,rate,mbps,codec:false});render()}
+function apply(){cancel();post('save',0,draft)}
+function cancel(){if(listening<0)return;let b=$('b'+listening);b.classList.remove('active');b.textContent=draft.keys[listening];listening=-1;buttons=0;post('listen',0)}
+function listen(i){cancel();listening=i;post('listen',1);let b=$('b'+i);b.textContent='Press now…';b.classList.add('active')}
+function assign(e,key){
+ let value=[e.ctrlKey?'Ctrl':'',e.altKey?'Alt':'',e.shiftKey?'Shift':'',key].filter(Boolean).join('+')
+ if(draft.keys.some((k,i)=>i!==listening&&k===value))notice('That shortcut is in use')
+ else draft.keys[listening]=value
+ cancel()
+}
+window.onblur=cancel
+window.oncontextmenu=e=>e.preventDefault()
+window.addEventListener('mousedown',e=>{if(listening>=0){e.preventDefault();buttons|=e.buttons}},true)
+window.addEventListener('mouseup',e=>{if(listening>=0&&!e.buttons&&buttons){e.preventDefault();assign(e,['LMB','RMB','MMB','X1','X2'].filter((_,i)=>buttons&(1<<i)).join('+'));window.addEventListener('click',ev=>{ev.preventDefault();ev.stopImmediatePropagation()},{once:true,capture:true,signal:AbortSignal.timeout(60)})}},true)
+window.onkeydown=e=>{
+ if(e.key==='Escape'){cancel();finish();return}
+ if(listening<0)return
+ e.preventDefault()
+ if(['Control','Shift','Alt','Meta'].includes(e.key))return
+ let name=e.key.replace('Arrow','').replace('Page','Page ').replace('ScrollLock','Scroll Lock')
+ if(e.code.startsWith('Key')||e.code.startsWith('Digit'))name=e.code.slice(-1)
+ if(/^Numpad[0-9]$/.test(e.code))name='Num '+e.code.slice(-1)
+ if(!/^(F([1-9]|1[0-9]|2[0-4])|[A-Z0-9]|Insert|Home|End|Delete|Page Up|Page Down|Num [0-9]|Pause|Scroll Lock|Left|Right|Up|Down)$/.test(name))return notice('Try another key')
+ assign(e,name)
+}
+let startTime=performance.now(),done=false
+function finish(){if(done)return;done=true;$('intro').style.opacity=0;setTimeout(()=>$('intro').hidden=true,520)}
+$('skip').onclick=finish
+function frame(now){
+ if(done)return
+ let t=(now-startTime)/1000
+ if(t<10){$('load').querySelector('i').style.width=t*10+'%';water(-.05);let c=$("water").getContext("2d");c.clearRect(-600,-600,1200,1200);c.globalAlpha=1;c.fillStyle='#92f5e4';for(let i=0;i<3;i++){c.beginPath();c.arc(i*14-14,10*Math.sin(t*3+i),4,0,tau);c.fill()}}
+ else{$('load').hidden=true;water(t-10)}
+ if(t>13.7)finish();else requestAnimationFrame(frame)
+}
+if(native){post('ready');if(window.intro!==false)requestAnimationFrame(frame);else finish()}
+else{document.body.classList.add('demo');$('intro').hidden=true;receive({on:true,game:'Roblox',fps:60,kills:8,latency:'32 ms',connection:'Waiting for CS2',config:{keys:['Ctrl+F10','Ctrl+F9','LMB+RMB+MMB','Ctrl+Shift+F12','Ctrl+Shift+F5','Ctrl+Shift+F4','Ctrl+Shift+F3','Ctrl+F6','Ctrl+F8','Ctrl+F7','Ctrl+Shift+F2','Ctrl+Shift+F1'],rate:60,seconds:60,size:1080,mbps:20,pc:true,mic:true,clip:true,ping:true},files:[{name:'Last round comeback',folder:'Roblox',mb:86,time:1798794000},{name:'Overtime • 1v3',folder:'Counter-Strike 2',mb:102,time:1798793200}]})}
+</script></html>
