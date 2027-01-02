@@ -1,4 +1,4 @@
-//! Looks on GitHub for a newer Afterframe and puts it in the place of this one. It looks at every start and once a day, and replaces it only when the user clicks.
+//! Checks stable Afterframe releases and installs verified updates in standby, on quit or on request.
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -127,6 +127,24 @@ fn new_and_old(app: &Path) -> (PathBuf, PathBuf) {
 use std::sync::Mutex;
 use serde_json::{Value, json};
 
+fn preference() -> PathBuf { crate::app_folder().join("manual-updates.txt") }
+static AUTO: std::sync::LazyLock<std::sync::atomic::AtomicBool> =
+    std::sync::LazyLock::new(||std::sync::atomic::AtomicBool::new(!preference().try_exists().unwrap_or(true)));
+pub fn automatic() -> bool { AUTO.load(std::sync::atomic::Ordering::Acquire) }
+pub fn set_automatic(on:bool) -> Result<(),String>{
+    let mut u=STATUS.lock().unwrap();
+    if matches!(u.phase,"downloading"|"verifying"|"installing"|"ready"){return Err("Wait for the update to finish.".into())}
+    if on != automatic() {
+        if on {std::fs::remove_file(preference())}
+        else {std::fs::write(preference(),"Afterframe: notify only")}
+        .map_err(|e|format!("Could not save update preference. {e}"))?;
+        AUTO.store(on,std::sync::atomic::Ordering::Release);
+    }
+    if !on && u.phase=="queued"{u.phase="available";u.verified=None;}
+    drop(u);
+    if on {check(true)}
+    Ok(())
+}
 struct Status {
     phase: &'static str,
     release: Option<Release>,
@@ -140,7 +158,7 @@ static STATUS: Mutex<Status> = Mutex::new(Status {
 
 pub fn status() -> Value {
     let u = STATUS.lock().unwrap();
-    json!({"current": VERSION, "phase": u.phase, "percent": u.percent, "error": u.error,
+    json!({"auto":automatic(),"current": VERSION, "phase": u.phase, "percent": u.percent, "error": u.error,
            "version": u.release.as_ref().map(|r| &r.version),
            "changes": u.release.as_ref().map(|r| &r.changes),
            "bytes": u.release.as_ref().map(|r|r.size)})
@@ -149,7 +167,7 @@ pub fn status() -> Value {
 pub fn check(auto: bool) {
     {
         let mut u = STATUS.lock().unwrap();
-        if matches!(u.phase,"checking"|"downloading"|"verifying"|"ready"|"installing") { return; }
+        if matches!(u.phase,"queued"|"checking"|"downloading"|"verifying"|"ready"|"installing") { return; }
         u.phase = "checking";
         u.error.clear();
         u.release = None;
@@ -164,7 +182,8 @@ pub fn check(auto: bool) {
                 drop(u);
                 looked();
                 if auto && let Some(release) = found && crate::game::current().is_none() {
-                    crate::popup::show(&release);
+                    if automatic(){let _=start_download(&release.version,true);}
+                    else{crate::popup::show(&release);}
                 }
             }
             Err(e) => {u.phase = "error"; u.error = e;}
@@ -189,8 +208,14 @@ pub fn fetch(release: &Release) -> Result<(), String> {
     Ok(())
 }
 
-pub fn begin(version: &str) -> Result<(), String> {
+pub fn begin(version:&str)->Result<(),String> { start_download(version,false) }
+fn start_download(version: &str, background:bool) -> Result<(), String> {
     let mut u = STATUS.lock().unwrap();
+    if background && !automatic(){return Ok(())}
+    if !background && u.phase=="queued" && u.release.as_ref().is_some_and(|r|r.version==version) {
+        u.phase="ready";
+        return Ok(());
+    }
     let r = u.release.clone().filter(|r|r.version==version && u.phase=="available")
         .ok_or("Check for updates again.")?;
     u.phase = "downloading";
@@ -198,12 +223,13 @@ pub fn begin(version: &str) -> Result<(), String> {
     u.error.clear();
     drop(u);
     std::thread::spawn(move || match fetch(&r) {
-        Ok(()) => STATUS.lock().unwrap().phase = "ready",
+        Ok(()) => STATUS.lock().unwrap().phase = if background {"queued"} else {"ready"},
         Err(e) => failed(e),
     });
     Ok(())
 }
 
+pub fn queued()->bool { STATUS.lock().unwrap().phase=="queued" && automatic() }
 pub fn ready() -> bool { STATUS.lock().unwrap().phase == "ready" }
 pub fn failed(error: String) {
     let mut u = STATUS.lock().unwrap();
@@ -248,6 +274,26 @@ pub fn undo() {
     if let Ok(app) = std::env::current_exe() {
         let _ = std::fs::rename(new_and_old(&app).1, &app);
     }
+}
+
+// On a normal quit Windows can still have the previous image open.
+// Only clean a backup matching the hash we recorded during this swap.
+fn receipt(app:&Path)->PathBuf {app.with_extension("af-previous.sha256")}
+pub fn install_on_exit()->Result<(),String>{
+    let app=std::env::current_exe().map_err(|e|e.to_string())?;
+    let hash=sha256(&std::fs::read(&app).map_err(|e|e.to_string())?);
+    if hash.len()!=64{return Err("Cannot verify the previous app".into())}
+    install()?;
+    std::fs::write(receipt(&app),hash).map_err(|e|e.to_string())
+}
+pub fn finish_exit_update(){
+    let Ok(app)=std::env::current_exe() else{return};
+    let Ok(hash)=std::fs::read_to_string(receipt(&app)) else{return};
+    let old=new_and_old(&app).1;
+    if hash.len()==64 && std::fs::read(&old).is_ok_and(|data|sha256(&data)==hash) {
+        clean_up();
+    }
+    if !old.exists(){let _=std::fs::remove_file(receipt(&app));}
 }
 
 /// Deletes the version before this one, which may take a moment to end.

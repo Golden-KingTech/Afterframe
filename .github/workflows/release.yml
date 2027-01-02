@@ -58,6 +58,7 @@ jobs:
           git diff --exit-code -- src/studio.rs ui/index.html src/update.rs
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Copy-Item target/x86_64-pc-windows-msvc/debug/Afterframe.exe smoke/
+          Set-Content smoke/manual-updates.txt 'Afterframe: notify only'
           $probe = Start-Process smoke/Afterframe.exe -ArgumentList off -PassThru
           try {
             Start-Sleep -Seconds 3
@@ -70,7 +71,13 @@ jobs:
             Get-Content smoke/log.txt
             if ($j -eq 25) { throw "Updater restart failed" }
             Start-Sleep -Seconds 2
-            if (Test-Path smoke/Afterframe.old.exe) { throw "Backup not cleaned" }
+            if (!(Test-Path smoke/Afterframe.af-previous.sha256) -or !(Test-Path smoke/Afterframe.old.exe)) { throw "Quit did not install verified update" }
+            $standby = Start-Process smoke/Afterframe.exe -ArgumentList 'off','0' -PassThru
+            try {
+              Start-Sleep -Seconds 3
+              if ($standby.HasExited -or (Test-Path smoke/Afterframe.old.exe) -or (Test-Path smoke/Afterframe.af-previous.sha256)) { throw "Backup not cleaned on launch" }
+              Write-Host "PASS automatic install on quit and clean launch"
+            } finally { if (!$standby.HasExited) { Stop-Process -Id $standby.Id } }
             if (!(Select-String -Path smoke/log.txt -SimpleMatch 'PASS thumbnail playback seek trash restore' -Quiet)) { throw "Media check failed" }
             $edited = Get-ChildItem smoke/Recordings -Filter 'Edit *.mp4' | Select-Object -First 1
             if (!$edited) { throw "No edit" }

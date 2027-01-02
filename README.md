@@ -80,4 +80,11 @@ Choose 1, 3, 5 or 15 minutes in Studio. This takes effect immediately and persis
 
 Keep Afterframe.exe in its own writable folder. To upgrade an older build, quit through the tray and replace only Afterframe.exe in the same folder. From 1.5.0, open Advanced → App updates → Check for updates. Review the release notes, apply pending settings and save any replay you want to keep. Update & restart downloads the next stable Windows build from Golden-KingTech/Afterframe and verifies its size and SHA-256 against GitHub before replacing the program. The executable is unsigned.
 
-Afterframe checks on startup and daily when outside a detected game. Manual checks are always available. It never starts a download without a click. Finish any recording, clip save, export or upload before updating. Restarting clears unsaved replay history. Saved clips, keybinds and settings stay in their existing locations.
+Afterframe checks on startup and daily when outside a detected game. Version 1.5 requires a click to download. From 1.6 automatic updates are enabled by default. Finish any recording, clip save, export or upload before updating. Restarting clears unsaved replay history. Saved clips, keybinds and settings stay in their existing locations.
+
+## Automatic updates and HUD in 1.6
+
+- Advanced → App updates → Automatic updates. The background check downloads a newer stable release and verifies its size and GitHub SHA-256. Quit normally through the tray to install it, or choose Restart now. With capture off and Studio closed, Afterframe can update and return to standby automatically. Active recording, saves, exports and uploads block the automatic install. Turning off automatic updates discards a queued download and returns to notifications. Force closing or shutting down may require another download.
+- Overlay → Minimal, Compact or Expanded. Pick a corner, top center or bottom center, then Apply HUD. Show HUD displays it now. Show on startup and Only show during detected games are independent. The HUD remains click-through.
+- FILLING and READY use actual replay history. REC shows remaining time for timed recordings. SAVED confirms a successful save. The bar tracks replay history. FPS is capture FPS and optional RTT is to 1.1.1.1. The kill counter uses manual marks or supported game events.
+- Capture shows encoded replay video bytes held in the buffer and an estimate of the full video size. These exclude audio and other process memory.

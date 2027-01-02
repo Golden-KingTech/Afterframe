@@ -38,6 +38,8 @@ fn state(full:bool){
  let mut data=json!({"on":a.on,"recording":a.recording,"muted":c.mic_muted,"kills":events::COUNT.get(),"fps":events::FPS.get(),"latency":events::latency(),"game":events::GAME.with_borrow(Clone::clone),"connection":events::status(),"busy":BUSY.load(Ordering::Relaxed)});
  {
   let b=a.shared.lock().unwrap();
+  data["residentBytes"]=json!(b.resident);
+  data["diskProblem"]=json!(b.disk_failed);
   data["buffered"]=json!(b.available()/buffer::SECOND);
   data["remaining"]=json!(b.remaining().map(|n|(n+buffer::SECOND-1)/buffer::SECOND));
   data["target"]=json!(c.replay_seconds);
@@ -47,6 +49,7 @@ fn state(full:bool){
  "split":c.mic_file,"drive":c.drive,"desktop":c.desktop_folder,"stretch":c.stretch,"power":c.autostart_on,
  "output":c.output.to_string_lossy()});}
  data["updater"]=update::status();
+ data["hudOn"]=json!(overlay::enabled());
  if full && UPDATES.replace(false){data["showUpdates"]=json!(true);}
  Some(data)
  })else{return};
@@ -123,6 +126,7 @@ fn handle(h:HWND,v:Value)->Outcome<()>{
  "painted"=>log("Studio dashboard rendered"),
  "ready"=>{state(true);library();}
  "refresh"=>library(),
+ "autoUpdate"=>{update::set_automatic(v["data"].as_bool().ok_or("Invalid update setting")?)?;state(false);}
  "checkUpdates"=>{update::check(false);state(false);}
  "installUpdate"=>{
     if update_blocked(){return Err("Finish recording, saving, exporting or uploading before updating.".into())}
@@ -237,6 +241,7 @@ pub fn show()->Outcome<()>{
  Ok(())
  }
 }
+pub fn closed()->bool{HOST.get().is_none()}
 pub fn transferring()->bool{BUSY.load(Ordering::Relaxed)}
 pub fn show_updates(){
  UPDATES.set(true);

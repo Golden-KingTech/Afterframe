@@ -10,7 +10,10 @@ const code=String.raw`
  try{
    await wait(()=>s.files.length>0,'fixture missing')
    if(s.files.length===2){
-     if(s.on||s.config.seconds!==900)throw Error('state lost')
+     if(s.on||s.config.seconds!==900||!s.updater.auto||hud.corner!==4||!hud.full)throw Error('state lost')
+     await new Promise(r=>setTimeout(r,1500))
+     post('autoUpdate',0,true)
+     await wait(()=>s.updater.phase==='queued','second update queued')
      post('probe',0,'PASS thumbnail playback seek trash restore and restart')
      return
    }
@@ -43,10 +46,17 @@ const code=String.raw`
    await wait(()=>v.readyState>=2,'edited playback')
    if(Math.abs(v.duration-4)>.18||v.videoWidth!==480||v.videoHeight!==480)throw Error('trim or crop failed')
    $('theater').close()
-   go('Overlay');document.querySelector('.toolbar .primary').click()
+   go('Overlay');hudMode(2);hud.corner=4;document.querySelector('.toolbar .primary').click()
+   $('hudPower').click()
+   await wait(()=>s.hudOn,'native overlay')
+   $('hudPower').click()
+   await wait(()=>!s.hudOn,'hide native overlay')
    go('Advanced')
    $('checkUpdate').click()
    await wait(()=>$('installUpdate')&&!$('installUpdate').disabled,'release available')
+   $('autoUpdate').click()
+   await wait(()=>s.updater.auto&&s.updater.phase==='queued','background verification')
+   if(!$('installUpdate').textContent.includes('Restart now'))throw Error('queued update action')
    $('installUpdate').click()
    await wait(()=>s.updater.phase==='error'||s.error,'waiting for restart '+s.updater.phase)
    throw Error(s.updater.error||s.error)

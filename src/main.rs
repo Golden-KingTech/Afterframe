@@ -179,6 +179,7 @@ thread_local! {
     /// Set to start the app again, turned the other way.
     static SWITCH: Cell<bool> = const { Cell::new(false) };
     /// Set to start the app again as the version that took its place.
+    static BACKGROUND: Cell<bool> = const { Cell::new(false) };
     static UPDATED: Cell<bool> = const { Cell::new(false) };
     /// The next `App::skip`.
     static SKIP: Cell<u32> = const { Cell::new(0) };
@@ -335,6 +336,7 @@ impl App {
     }
 
     fn show(&mut self, n: Notice) {
+        if n.ok {overlay::saved();}
         if n.recording_ended {
             self.recording = false;
             self.shared.lock().unwrap().stop_recording();
@@ -487,7 +489,7 @@ fn start_again(arguments: &[&str]) -> std::result::Result<(), String> {
 fn look_for_news() {
     let playing = game::current().is_some() || APP.with_borrow(|a| a.as_ref().is_some_and(|a| a.playing().is_some()));
     let fresh = FRESH.load(Ordering::Relaxed);
-    if playing || !(fresh || update::is_due()) {
+    if playing || update_blocked() || !(fresh || update::is_due()) {
         return;
     }
     FRESH.store(false, Ordering::Relaxed);
@@ -579,6 +581,9 @@ fn command(window: HWND, id: usize) {
             let _ = unsafe { DestroyWindow(window) };
         }
         QUIT => unsafe {
+            if update::queued() && !update_blocked() {
+                if let Err(e)=update::install_on_exit(){log(&format!("Update on exit: {e}"));}
+            }
             let _ = DestroyWindow(window);
         },
         _ => {}
@@ -605,6 +610,18 @@ extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam
         }
         WM_TIMER if wparam.0==71=>events::poll(window),
         WM_TIMER if wparam.0==72=>{
+            if update::queued() && !update_blocked() && studio::closed() && !settings::is_active()
+                && APP.with_borrow(|a|a.as_ref().is_some_and(|a|!a.on && a.playing().is_none()))
+                && events::GAME.with_borrow(String::is_empty) {
+                if let Err(e)=update::install(){ update::failed(e); }
+                else {
+                    SKIP.set(APP.with_borrow(|a|a.as_ref().map_or(0,|a|a.skip)));
+                    UPDATED.set(true);
+                    BACKGROUND.set(true);
+                    let _=unsafe{DestroyWindow(window)};
+                    return LRESULT(0);
+                }
+            }
             if update::ready() {
                 if update_blocked() {
                     update::failed("Update paused to protect an active recording, save, export or upload. Check again when finished.".into());
@@ -848,7 +865,8 @@ fn start() -> std::result::Result<(), String> {
     log(&format!("Afterframe {} is {}", env!("CARGO_PKG_VERSION"), if on { "on" } else { "off" }));
     // Opened by the user, not turned on or off by the process before this one, which tells it by itself.
     let updated = arguments.get(2).is_some_and(|a| a == "updated");
-    let mut opened = arguments.is_empty() || updated;
+    let mut opened = arguments.is_empty() || (updated && arguments.get(3).is_none_or(|a|a!="tray"));
+    if !updated{update::finish_exit_update();}
     // Windows starts it with only "on" or "off". Turning it on or off gives two arguments.
     FRESH.store(arguments.len() < 2, Ordering::Relaxed);
     if updated {
@@ -866,7 +884,7 @@ fn start() -> std::result::Result<(), String> {
                 let _ = unsafe { CloseHandle(single) };
             }
             if updated {
-                let arguments = [if on { "on" } else { "off" }, &SKIP.get().to_string(), "updated"];
+                let arguments = [if on { "on" } else { "off" }, &SKIP.get().to_string(), "updated",if BACKGROUND.get(){"tray"}else{"studio"}];
                 return start_again(&arguments).or_else(|e| {
                     log(&format!("Update: {e}"));
                     update::undo();
